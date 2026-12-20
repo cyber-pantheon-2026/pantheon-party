@@ -13,11 +13,10 @@ import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { BOARD_TILES, BOARD_TILE_MAP } from '../../shared/data/board';
 import type { GameState, TileNode } from '../../shared/types';
 import {
-  ChibiCharacterRig3D,
-  createChibiToonGradientMap,
-  type ChibiRigAssets,
-  type RigKind,
-} from './ChibiCharacterRig3D';
+  StandeeCharacter3D,
+  type StandeeKind,
+} from './StandeeCharacter3D';
+import type { StandeeExpression } from '../systems/artAssets';
 import { ParticleSystem3D } from './ParticleSystem3D';
 import {
   TILE_STYLE_MAP,
@@ -30,6 +29,7 @@ export interface CameraControlApi {
   pan: (dx: number, dz: number) => void;
   zoom: (delta: number) => void;
   focusCloseUp: (seatIndex?: number) => void;
+  previewExpression?: (seatIndex: number, expr: StandeeExpression) => void;
 }
 
 export interface ForkScreenPosition {
@@ -66,11 +66,11 @@ interface TilePadController {
 
 interface ChibiActor {
   id: string;
-  rigKind: RigKind;
+  rigKind: StandeeKind;
   isBoss: boolean;
   isMob: boolean;
   group: THREE.Group;
-  rig: ChibiCharacterRig3D;
+  rig: StandeeCharacter3D;
   shadow: THREE.Mesh;
   bossAura?: THREE.Mesh;
   tileId: number;
@@ -93,6 +93,10 @@ interface ChibiActor {
   skillAnimTimer: number;
   lastSkillUsed: boolean;
   lastLevel: number;
+  lastCoins: number;
+  lastHp: number;
+  lastHandCount: number;
+  initializedStats: boolean;
 }
 
 interface EdgeVisual {
@@ -221,8 +225,9 @@ export class BoardScene3D {
   private controls: MapControls;
   private composer: EffectComposer | null = null;
   private textures: BoardTexturePack;
-  private toonAssets: ChibiRigAssets;
   private particles: ParticleSystem3D;
+  private lastV2ArtRevision = 0;
+  private lastGamePhase: string | null = null;
 
   private quality: 'high' | 'medium' = 'high';
   private speed: 1 | 2 = 1;
@@ -356,9 +361,8 @@ export class BoardScene3D {
 
     this.controls.addEventListener('start', this.handleControlsStart);
 
-    // Textures, cel-shading ramp, and 3D particle engine
+    // Textures and 3D particle engine
     this.textures = createBoardTexturePack();
-    this.toonAssets = createChibiToonGradientMap();
     this.particles = new ParticleSystem3D(
       this.textures.starParticleTexture,
       this.textures.softShadowTexture
@@ -1373,7 +1377,7 @@ export class BoardScene3D {
         map: this.textures.lightBeamTexture,
         color: 0xff47d1,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.22,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
@@ -1401,7 +1405,7 @@ export class BoardScene3D {
 
   private getOrCreateChibiActor(
     id: string,
-    rigKind: RigKind,
+    rigKind: StandeeKind,
     tileId: number,
     isBoss: boolean,
     isMob: boolean
@@ -1431,13 +1435,13 @@ export class BoardScene3D {
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.235;
-    const shadowScale = isBoss ? 1.25 : isMob ? 0.85 : 1.0;
+    const shadowScale = isBoss ? 1.32 : isMob ? 0.92 : 1.05;
     shadow.scale.setScalar(shadowScale);
     group.add(shadow);
 
-    // Articulated 3D Q-Chibi Rig!
-    const rig = new ChibiCharacterRig3D(rigKind, this.toonAssets.gradientMap);
-    rig.root.position.y = 0.23;
+    // 2.5D Multi-Expression White-Bordered Paper Standee!
+    const rig = new StandeeCharacter3D(rigKind);
+    rig.root.position.y = 0.24;
     group.add(rig.root);
 
     let bossAura: THREE.Mesh | undefined;
@@ -1480,12 +1484,16 @@ export class BoardScene3D {
         active: false,
       },
       hopTimeline: null,
-      facingYaw: 0.25,
-      targetYaw: 0.25,
+      facingYaw: 0,
+      targetYaw: 0,
       isKo: false,
       skillAnimTimer: 0,
       lastSkillUsed: false,
       lastLevel: 0,
+      lastCoins: 0,
+      lastHp: 10,
+      lastHandCount: 0,
+      initializedStats: false,
     };
 
     this.actorsGroup.add(group);
@@ -1568,6 +1576,8 @@ export class BoardScene3D {
     const dz = target.z - actor.currentPos.z;
     if (dx * dx + dz * dz > 0.01) {
       actor.targetYaw = Math.atan2(dx, dz);
+      // Paper standee 180° Y-flip when reversing horizontal board direction!
+      actor.rig.setMoveDirection(dx);
     }
 
     const dist = actor.currentPos.distanceTo(target);
@@ -1828,6 +1838,16 @@ export class BoardScene3D {
       pan: (dx: number, dz: number) => this.pan(dx, dz),
       zoom: (delta: number) => this.zoom(delta),
       focusCloseUp: (seatIndex?: number) => this.focusCloseUp(seatIndex),
+      previewExpression: (seatIndex: number, expr: StandeeExpression) => {
+        if (!this.currentState) return;
+        const p = this.currentState.players[seatIndex] ?? this.currentState.players[0];
+        if (!p) return;
+        const actor = this.actors.get(`player:${p.id}`);
+        if (actor) {
+          actor.rig.setExpression(expr, 6);
+          actor.rig.triggerTalkWobble(1.25);
+        }
+      },
     };
   }
 
@@ -1835,11 +1855,18 @@ export class BoardScene3D {
     state: GameState,
     humanPlayerId: string,
     speed: 1 | 2,
-    _v2ArtRevision = 0
+    v2ArtRevision = 0
   ): void {
     this.currentState = state;
     this.humanPlayerId = humanPlayerId;
     this.speed = speed;
+
+    if (v2ArtRevision !== this.lastV2ArtRevision) {
+      this.lastV2ArtRevision = v2ArtRevision;
+      for (const actor of this.actors.values()) {
+        actor.rig.refreshExpressionTextures();
+      }
+    }
 
     const activePlayer = state.players[state.activePlayerIndex];
     this.activePlayerId = activePlayer?.id ?? null;
@@ -1874,8 +1901,12 @@ export class BoardScene3D {
     };
 
     const liveActorIds = new Set<string>();
+    const bossEntity = state.mobs.find((m) => m.isBoss);
+    const turnChangedNow = state.activePlayerIndex !== this.lastActivePlayerIndex;
+    const phaseChangedNow = state.phase !== this.lastGamePhase;
+    this.lastGamePhase = state.phase;
 
-    // 2. Sync all 4 Articulated 3D Q-Chibi Players
+    // 2. Sync all 4 2.5D Multi-Expression White-Bordered Standee Players
     for (const p of state.players) {
       const key = `player:${p.id}`;
       liveActorIds.add(key);
@@ -1888,17 +1919,62 @@ export class BoardScene3D {
       );
       actor.isKo = p.isKo;
 
-      // Trigger golden sky-pillar on Level-Up!
-      if (p.level > actor.lastLevel && actor.lastLevel >= 0 && state.turn > 0) {
-        this.triggerTileImpact(p.tileId, true);
+      if (!actor.initializedStats) {
+        actor.initializedStats = true;
+        actor.lastLevel = p.level;
+        actor.lastCoins = p.coins;
+        actor.lastHp = p.hp;
+        actor.lastHandCount = p.hand.length;
+        actor.lastSkillUsed = p.hasUsedSkillThisTurn;
       }
-      actor.lastLevel = p.level;
 
-      // Detect skill cast edge transition -> dramatic skill pose!
+      const isActive = activePlayer?.id === p.id;
+      const inCombat =
+        state.phase === 'combat' &&
+        state.activeCombat &&
+        (state.activeCombat.attackerId === p.id || state.activeCombat.defenderId === p.id);
+      const inDuelPrompt =
+        state.phase === 'prompt_duel' &&
+        state.pendingDuel &&
+        (state.pendingDuel.attackerId === p.id || state.pendingDuel.defenderId === p.id);
+      const huntedByBoss = Boolean(bossEntity && bossEntity.targetPlayerId === p.id && !p.isKo);
+
+      // Situational reactions & expression triggers!
+      if (p.level > actor.lastLevel && state.turn > 0) {
+        this.triggerTileImpact(p.tileId, true);
+        actor.rig.setExpression('happy', 3.0);
+        actor.rig.triggerTalkWobble(1.32);
+      } else if (p.hp < actor.lastHp) {
+        actor.rig.setExpression(p.isKo || actor.lastHp - p.hp >= 2 ? 'defeated' : 'angry', 2.4);
+      } else if (p.coins > actor.lastCoins + 2) {
+        actor.rig.setExpression('happy', 2.2);
+      } else if (p.coins < actor.lastCoins - 2) {
+        actor.rig.setExpression('angry', 2.2);
+      } else if (p.hand.length > actor.lastHandCount && isActive) {
+        actor.rig.triggerTalkWobble(0.95);
+      }
+
+      // Skill cast edge transition -> angry/battle pose + confetti!
       if (p.hasUsedSkillThisTurn && !actor.lastSkillUsed) {
         actor.skillAnimTimer = 0.9;
+        actor.rig.setExpression('angry', 2.2);
         this.particles.emitPartyConfetti(actor.currentPos);
       }
+
+      // Turn start OR interactive event (fortune / roulette / gift / shop) -> lively Rotate-Y talking wobble!
+      if (isActive && !p.isKo && (turnChangedNow || (phaseChangedNow && (
+        state.phase === 'fortune' ||
+        state.phase === 'roulette' ||
+        state.phase === 'gift_box' ||
+        state.phase === 'choose_shop'
+      )))) {
+        actor.rig.triggerTalkWobble(1.05);
+      }
+
+      actor.lastLevel = p.level;
+      actor.lastCoins = p.coins;
+      actor.lastHp = p.hp;
+      actor.lastHandCount = p.hand.length;
       actor.lastSkillUsed = p.hasUsedSkillThisTurn;
 
       const target = getStackedWorldPos(p.tileId, key);
@@ -1908,6 +1984,28 @@ export class BoardScene3D {
         this.startChibiHop(actor, target, p.tileId);
       } else {
         actor.targetPos.copy(target);
+      }
+
+      // Persistent expression state priorities: KO > Victory > Combat/Duel > Boss Hunt
+      if (p.isKo) {
+        actor.rig.setExpression('defeated');
+      } else if (state.winnerId === p.id) {
+        actor.rig.setExpression('happy');
+      } else if (inCombat && state.activeCombat) {
+        if (state.activeCombat.step === 'resolved') {
+          if (state.activeCombat.koVictimId === p.id) {
+            actor.rig.setExpression('defeated', 3.0);
+          } else if (
+            state.activeCombat.koVictimId &&
+            state.activeCombat.koVictimId !== p.id
+          ) {
+            actor.rig.setExpression('happy', 2.8);
+          }
+        } else {
+          actor.rig.setExpression('angry', 1.8);
+        }
+      } else if (inDuelPrompt || huntedByBoss) {
+        actor.rig.setExpression('angry', 1.6);
       }
 
       // Animation state machine priority: hop > ko > victory > combat > skill > idle
@@ -1934,11 +2032,11 @@ export class BoardScene3D {
       }
     }
 
-    // 3. Sync Wandering Mobs & 3D Boss Jensen Rig
+    // 3. Sync Wandering Mobs & Boss Jensen 2.5D Standee
     for (const m of state.mobs) {
       const key = `mob:${m.id}`;
       liveActorIds.add(key);
-      const rigKind: RigKind = m.isBoss
+      const rigKind: StandeeKind = m.isBoss
         ? 'boss_jensen'
         : m.kind === 'rogue_drone'
           ? 'rogue_drone'
@@ -2575,16 +2673,8 @@ export class BoardScene3D {
         actor.rig.root.scale.setScalar(baseScale);
       }
 
-      // Smooth yaw facing
-      actor.facingYaw = lerpAngle(
-        actor.facingYaw,
-        actor.targetYaw,
-        1 - Math.exp(-10 * dt)
-      );
-      actor.rig.root.rotation.y = actor.facingYaw;
-
-      // Update articulated rig animation state machine!
-      actor.rig.update(dt, this.elapsedTime);
+      // Update 2.5D standee expression timer, soft camera-facing yaw, Rotate-Y wobble & paper flip!
+      actor.rig.update(dt, this.elapsedTime, this.camera.position, actor.group.position);
 
       if (actor.bossAura) {
         actor.bossAura.scale.setScalar(1 + Math.sin(this.elapsedTime * 5.2) * 0.12);
@@ -2825,7 +2915,6 @@ export class BoardScene3D {
     this.sharedShadowGeo.dispose();
     this.sharedDiceGeo.dispose();
     this.textures.dispose();
-    this.toonAssets.dispose();
 
     if (this.composer) {
       this.composer.dispose();

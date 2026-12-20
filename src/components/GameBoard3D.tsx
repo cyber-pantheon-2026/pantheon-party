@@ -22,6 +22,10 @@ export interface GameBoard3DProps {
       pan: (dx: number, dz: number) => void;
       zoom: (delta: number) => void;
       focusCloseUp?: (seatIndex?: number) => void;
+      previewExpression?: (
+        seatIndex: number,
+        expr: 'normal' | 'angry' | 'defeated' | 'happy'
+      ) => void;
     } | null
   ) => void;
 }

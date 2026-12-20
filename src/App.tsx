@@ -45,6 +45,10 @@ interface BoardCameraApi {
   pan: (dx: number, dz: number) => void;
   zoom: (delta: number) => void;
   focusCloseUp?: (seatIndex?: number) => void;
+  previewExpression?: (
+    seatIndex: number,
+    expr: 'normal' | 'angry' | 'defeated' | 'happy'
+  ) => void;
 }
 
 declare global {
@@ -63,6 +67,10 @@ declare global {
       zoomCamera: (delta: number) => void;
       recenterCamera: () => void;
       focusCloseUp: (seatIndex?: number) => void;
+      previewExpression: (
+        seatIndex: number,
+        expr: 'normal' | 'angry' | 'defeated' | 'happy'
+      ) => void;
     };
   }
 }
@@ -600,6 +608,12 @@ export const App: React.FC = () => {
       },
       focusCloseUp: (seatIndex?: number) => {
         cameraApiRef.current?.focusCloseUp?.(seatIndex);
+      },
+      previewExpression: (
+        seatIndex: number,
+        expr: 'normal' | 'angry' | 'defeated' | 'happy'
+      ) => {
+        cameraApiRef.current?.previewExpression?.(seatIndex, expr);
       },
     };
     return () => {

@@ -2,8 +2,12 @@ import type { CardArtSlot, CharacterId, EventHostKey } from '../../shared/types'
 
 /**
  * Pantheon Party 3D — Official v2 Astral Party Pop-Art Asset Resolver
- * All 26 Game Artist SSR assets are bundled directly under `public/assets_v2/`.
+ * Includes all 26 Game Artist SSR assets under `public/assets_v2/` plus
+ * multi-expression 2.5D standees under `public/assets_v2/expressions/`
+ * with automatic zero-404 fallback to the normal standee!
  */
+
+export type StandeeExpression = 'normal' | 'angry' | 'defeated' | 'happy';
 
 export interface AssetAvailability {
   v2Ready: boolean;
@@ -39,17 +43,62 @@ const BUNDLED_V2_FILES = new Set<string>([
   'events/event_gothic_grok.webp',
 ]);
 
+/** Populated automatically when expression standees are bundled in `public/assets_v2/expressions/` */
+const BUNDLED_EXPRESSION_FILES = new Set<string>([]);
+
 const availability: AssetAvailability = {
   v2Ready: true,
   files: BUNDLED_V2_FILES,
 };
 
+let exprProbePromise: Promise<AssetAvailability> | null = null;
+
 export function probeV2ArtPack(): Promise<AssetAvailability> {
-  return Promise.resolve(availability);
+  if (exprProbePromise) return exprProbePromise;
+  if (typeof window === 'undefined') {
+    return Promise.resolve(availability);
+  }
+  exprProbePromise = fetch('./assets_v2/expressions/manifest.json')
+    .then(async (res) => {
+      if (!res.ok) return availability;
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('text/html')) return availability;
+      const data = await res.json();
+      const walk = (node: unknown) => {
+        if (!node) return;
+        if (typeof node === 'string' && /\.(webp|png|jpg)$/i.test(node)) {
+          const clean = node.replace(/^expressions\//, '');
+          BUNDLED_EXPRESSION_FILES.add(clean);
+          availability.files.add(`expressions/${clean}`);
+        } else if (Array.isArray(node)) {
+          node.forEach(walk);
+        } else if (typeof node === 'object') {
+          Object.values(node as Record<string, unknown>).forEach(walk);
+        }
+      };
+      walk(data);
+      return availability;
+    })
+    .catch(() => availability);
+  return exprProbePromise;
 }
 
 export function getStandeeUrl(charId: CharacterId): string {
   return `./assets_v2/standee_${charId}.webp`;
+}
+
+export function getStandeeExpressionUrl(
+  charId: CharacterId,
+  expression: StandeeExpression
+): string {
+  if (expression === 'normal') {
+    return getStandeeUrl(charId);
+  }
+  const filename = `standee_${charId}_${expression}.webp`;
+  if (BUNDLED_EXPRESSION_FILES.has(filename)) {
+    return `./assets_v2/expressions/${filename}`;
+  }
+  return getStandeeUrl(charId);
 }
 
 export function getAvatarUrl(charId: CharacterId): string {
@@ -61,7 +110,16 @@ export function getHudPortraitUrl(charId: CharacterId): string {
 }
 
 export function getBossStandeeUrl(): string {
+  if (BUNDLED_EXPRESSION_FILES.has('standee_boss_jensen.webp')) {
+    return './assets_v2/expressions/standee_boss_jensen.webp';
+  }
   return './assets/boss_jensen_token.webp';
+}
+
+export function getMobStandeeUrl(kind: 'slime_bug' | 'rogue_drone'): string {
+  return kind === 'rogue_drone'
+    ? './sprites/sam_altman.webp'
+    : './sprites/giant_cockroach.webp';
 }
 
 export function getCutInUrl(kind: 'duel' | 'boss', _actorCharId?: CharacterId): string {
