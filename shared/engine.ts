@@ -1,0 +1,2137 @@
+import {
+  BOARD_TILES,
+  HOME_TILE_IDS,
+  findNextStepToward,
+  findShortestPathDistance,
+  getTileById,
+} from './data/board';
+import {
+  ACTION_CARD_IDS,
+  CARD_LIST,
+  COMBAT_ATK_CARD_IDS,
+  COMBAT_DEF_CARD_IDS,
+  getCardDef,
+} from './data/cards';
+import { CHARACTER_LIST, getCharacterDef } from './data/characters';
+import { nextInt, normalizeSeed, pickOne, rollDie, shuffle } from './rng';
+import type {
+  ActiveCombat,
+  CardId,
+  CharacterId,
+  ClientAction,
+  CombatRollBreakdown,
+  GameState,
+  LocalizedText,
+  LogEntry,
+  MobEntity,
+  PlayerState,
+} from './types';
+
+export const LEVEL_UP_COSTS = [0, 15, 30, 50] as const;
+export const MAX_HAND_SIZE = 5;
+
+const ALL_CARD_IDS: CardId[] = CARD_LIST.map((c) => c.id);
+const MAX_LOG_ENTRIES = 300;
+const BOSS_DEFEAT_MARKER_EN = 'defeated Leather-Jacket Jensen';
+
+export interface InitialPlayerConfig {
+  id: string;
+  name: string;
+  characterId: CharacterId;
+  isAi: boolean;
+  connected?: boolean;
+}
+
+export interface InitialGameConfig {
+  seed?: number;
+  roomCode?: string;
+  maxTurns?: number;
+  players: InitialPlayerConfig[];
+}
+
+function cloneState(state: GameState): GameState {
+  return JSON.parse(JSON.stringify(state)) as GameState;
+}
+
+export function getMaxHandSize(player: PlayerState): number {
+  return player.characterId === 'gemini' ? 6 : MAX_HAND_SIZE;
+}
+
+export function getLevelUpCost(player: PlayerState): number {
+  const nextLevel = player.level + 1;
+  if (nextLevel >= LEVEL_UP_COSTS.length) return 0;
+  const base = LEVEL_UP_COSTS[nextLevel];
+  if (player.levelUpDiscountPct > 0) {
+    return Math.max(1, Math.round(base * (1 - player.levelUpDiscountPct / 100)));
+  }
+  return base;
+}
+
+function getShopPrice(player: PlayerState, cardId: CardId): number {
+  const base = getCardDef(cardId).cost;
+  if (player.characterId === 'deepseek') {
+    return Math.max(1, Math.round(base * 0.7));
+  }
+  return base;
+}
+
+function getPlayer(state: GameState, playerId: string): PlayerState | undefined {
+  return state.players.find((p) => p.id === playerId);
+}
+
+function getMob(state: GameState, mobId: string): MobEntity | undefined {
+  return state.mobs.find((m) => m.id === mobId);
+}
+
+function getActivePlayer(state: GameState): PlayerState {
+  return state.players[state.activePlayerIndex];
+}
+
+function getLiveRivals(state: GameState, playerId: string): PlayerState[] {
+  return state.players.filter((p) => p.id !== playerId && !p.isKo);
+}
+
+function pushLog(
+  state: GameState,
+  tone: LogEntry['tone'],
+  text: LocalizedText
+): void {
+  const nextId = state.log.length > 0 ? state.log[state.log.length - 1].id + 1 : 1;
+  state.log.push({
+    id: nextId,
+    turn: state.turn,
+    timestamp: state.turn * 10000 + state.actionSeq * 10 + state.log.length,
+    tone,
+    text,
+  });
+  if (state.log.length > MAX_LOG_ENTRIES) {
+    // Preserve boss defeat history entries even if log grows long
+    const trimmed: LogEntry[] = [];
+    const bossLogs = state.log.filter((e) => e.tone === 'boss');
+    const tail = state.log.slice(-240);
+    const seen = new Set<number>();
+    for (const b of bossLogs) {
+      if (!seen.has(b.id)) {
+        seen.add(b.id);
+        trimmed.push(b);
+      }
+    }
+    for (const entry of tail) {
+      if (!seen.has(entry.id)) {
+        seen.add(entry.id);
+        trimmed.push(entry);
+      }
+    }
+    trimmed.sort((a, b) => a.id - b.id);
+    state.log = trimmed;
+  }
+}
+
+function drawCards(state: GameState, player: PlayerState, count: number): CardId[] {
+  const cap = getMaxHandSize(player);
+  const drawn: CardId[] = [];
+  for (let i = 0; i < count; i++) {
+    if (player.hand.length >= cap) break;
+    const cardId = pickOne(state, ALL_CARD_IDS);
+    player.hand.push(cardId);
+    drawn.push(cardId);
+  }
+  return drawn;
+}
+
+function removeCardFromHand(player: PlayerState, cardId: CardId): boolean {
+  const idx = player.hand.indexOf(cardId);
+  if (idx === -1) return false;
+  player.hand.splice(idx, 1);
+  return true;
+}
+
+function discardRandomCard(state: GameState, target: PlayerState): CardId | null {
+  if (target.hand.length === 0) return null;
+  const idx = nextInt(state, 0, target.hand.length - 1);
+  const [removed] = target.hand.splice(idx, 1);
+  return removed;
+}
+
+function applyDamageToPlayer(
+  victim: PlayerState,
+  rawDamage: number,
+  killerPlayer?: PlayerState
+): { hpDamage: number; ko: boolean; coinsTransferred: number } {
+  const dmg = Math.max(0, rawDamage);
+  const absorbed = Math.min(victim.shield, dmg);
+  victim.shield -= absorbed;
+  const hpDamage = dmg - absorbed;
+  victim.hp = Math.max(0, victim.hp - hpDamage);
+
+  if (victim.hp === 0 && !victim.isKo) {
+    victim.isKo = true;
+    victim.koRecoveryTarget = 4;
+    victim.koTurnsSpent = 0;
+    victim.stats.koCount += 1;
+
+    const baseDrop = Math.floor(victim.coins * 0.5);
+    if (killerPlayer) {
+      const totalSteal = Math.min(victim.coins, baseDrop + killerPlayer.bonusWinSteal);
+      victim.coins -= totalSteal;
+      killerPlayer.coins += totalSteal;
+      killerPlayer.stats.coinsEarned += totalSteal;
+      return { hpDamage, ko: true, coinsTransferred: totalSteal };
+    }
+    victim.coins -= baseDrop;
+    return { hpDamage, ko: true, coinsTransferred: baseDrop };
+  }
+
+  return { hpDamage, ko: false, coinsTransferred: 0 };
+}
+
+function applyGrokNat6Bonus(
+  grokPlayer: PlayerState,
+  opponentPlayer?: PlayerState
+): number {
+  if (opponentPlayer) {
+    const stolen = Math.min(4, opponentPlayer.coins);
+    opponentPlayer.coins -= stolen;
+    grokPlayer.coins += stolen;
+    grokPlayer.stats.coinsEarned += stolen;
+    return stolen;
+  }
+  grokPlayer.coins += 4;
+  grokPlayer.stats.coinsEarned += 4;
+  return 4;
+}
+
+function computeRankings(players: PlayerState[]): string[] {
+  return [...players]
+    .sort((a, b) => {
+      if (b.level !== a.level) return b.level - a.level;
+      if (b.coins !== a.coins) return b.coins - a.coins;
+      if (b.stats.duelsWon !== a.stats.duelsWon) {
+        return b.stats.duelsWon - a.stats.duelsWon;
+      }
+      return a.seatIndex - b.seatIndex;
+    })
+    .map((p) => p.id);
+}
+
+function finishGame(state: GameState, explicitWinnerId?: string): void {
+  const rankings = computeRankings(state.players);
+  if (explicitWinnerId) {
+    const idx = rankings.indexOf(explicitWinnerId);
+    if (idx > 0) {
+      rankings.splice(idx, 1);
+      rankings.unshift(explicitWinnerId);
+    }
+  }
+  state.rankings = rankings;
+  state.winnerId = rankings[0] ?? null;
+  state.phase = 'game_over';
+  state.stepsRemaining = 0;
+  state.pendingBranch = null;
+  state.pendingLevelUp = null;
+  state.pendingDuel = null;
+  state.pendingShop = null;
+  state.pendingTarget = null;
+  state.activeCombat = null;
+
+  const winner = state.winnerId ? getPlayer(state, state.winnerId) : undefined;
+  if (winner) {
+    pushLog(state, 'win', {
+      'zh-TW': `🏆 ${winner.name} 榮登星穹冠軍（Lv.${winner.level} / ${winner.coins} 星幣）！`,
+      en: `🏆 ${winner.name} wins Pantheon Party (Lv.${winner.level} / ${winner.coins} coins)!`,
+      ja: `🏆 ${winner.name} が星穹チャンピオンに輝きました（Lv.${winner.level} / ${winner.coins} コイン）！`,
+    });
+  }
+}
+
+export function createInitialGameState(config: InitialGameConfig): GameState {
+  const seed = normalizeSeed(config.seed);
+  const state: GameState = {
+    seed,
+    rngState: seed,
+    roomCode: config.roomCode ?? 'SOLO',
+    turn: 1,
+    maxTurns: config.maxTurns ?? 30,
+    activePlayerIndex: 0,
+    phase: 'turn_start',
+    players: [],
+    mobs: [],
+    traps: [],
+    stepsRemaining: 0,
+    lastMovePath: [],
+    lastDiceRoll: null,
+    pendingBranch: null,
+    pendingLevelUp: null,
+    pendingDuel: null,
+    pendingShop: null,
+    pendingTarget: null,
+    activeCombat: null,
+    bossSpawned: false,
+    winnerId: null,
+    rankings: [],
+    log: [],
+    actionSeq: 0,
+  };
+
+  const basePlayers = config.players.slice(0, 4);
+  const usedChars = new Set<CharacterId>(basePlayers.map((p) => p.characterId));
+  const remainingChars = CHARACTER_LIST.map((c) => c.id).filter(
+    (id) => !usedChars.has(id)
+  );
+
+  const fullConfigs: InitialPlayerConfig[] = [...basePlayers];
+  let aiCounter = 1;
+  while (fullConfigs.length < 4) {
+    const charId =
+      remainingChars.shift() ??
+      CHARACTER_LIST[(fullConfigs.length + aiCounter) % CHARACTER_LIST.length].id;
+    const charDef = getCharacterDef(charId);
+    fullConfigs.push({
+      id: `ai-${fullConfigs.length + 1}`,
+      name: `${charDef.name['zh-TW']} (AI)`,
+      characterId: charId,
+      isAi: true,
+      connected: true,
+    });
+    aiCounter += 1;
+  }
+
+  state.players = fullConfigs.map((cfg, seatIndex) => {
+    const charDef = getCharacterDef(cfg.characterId);
+    const homeTileId = HOME_TILE_IDS[seatIndex % HOME_TILE_IDS.length];
+    const player: PlayerState = {
+      id: cfg.id,
+      seatIndex,
+      name: cfg.name,
+      characterId: cfg.characterId,
+      isAi: cfg.isAi,
+      connected: cfg.connected ?? true,
+      tileId: homeTileId,
+      hp: charDef.maxHp,
+      maxHp: charDef.maxHp,
+      shield: 0,
+      coins: 8,
+      level: 0,
+      hand: [],
+      skillCooldownLeft: 0,
+      isKo: false,
+      koRecoveryTarget: 4,
+      koTurnsSpent: 0,
+      extraRollDice: 0,
+      fixedMoveValue: null,
+      movePenalty: 0,
+      tempAtkBonus: 0,
+      bonusWinSteal: 0,
+      levelUpDiscountPct: 0,
+      hasUsedSkillThisTurn: false,
+      hasPlayedActionCardThisTurn: false,
+      stats: {
+        duelsWon: 0,
+        koCount: 0,
+        coinsEarned: 8,
+        bossHits: 0,
+        cardsPlayed: 0,
+        trapsTriggered: 0,
+      },
+    };
+    drawCards(state, player, 3);
+    return player;
+  });
+
+  pushLog(state, 'info', {
+    'zh-TW': '✨ 歡迎來到《Pantheon Party》！率先升至 Lv.3 即可奪冠！',
+    en: '✨ Welcome to Pantheon Party! First to reach Lv.3 claims victory!',
+    ja: '✨ 《Pantheon Party》へようこそ！最初にLv.3到達で優勝！',
+  });
+
+  return state;
+}
+
+export function getActorPlayerIdForPhase(state: GameState): string | null {
+  if (state.phase === 'game_over') return null;
+
+  if (state.phase === 'combat' && state.activeCombat) {
+    const combat = state.activeCombat;
+    if (combat.step === 'attacker_card') {
+      return combat.attackerIsMob ? null : combat.attackerId;
+    }
+    if (combat.step === 'defender_choice') {
+      return combat.defenderIsMob ? null : combat.defenderId;
+    }
+    // step === 'resolved': prefer human participant so they can inspect & click Continue
+    const atkPlayer = combat.attackerIsMob
+      ? undefined
+      : getPlayer(state, combat.attackerId);
+    const defPlayer = combat.defenderIsMob
+      ? undefined
+      : getPlayer(state, combat.defenderId);
+    if (atkPlayer && !atkPlayer.isAi) return atkPlayer.id;
+    if (defPlayer && !defPlayer.isAi) return defPlayer.id;
+    if (atkPlayer) return atkPlayer.id;
+    if (defPlayer) return defPlayer.id;
+  }
+
+  return state.players[state.activePlayerIndex]?.id ?? null;
+}
+
+export function getPlayableActionCards(
+  state: GameState,
+  playerId: string
+): CardId[] {
+  if (state.phase !== 'turn_start') return [];
+  const active = getActivePlayer(state);
+  if (!active || active.id !== playerId || active.isKo) return [];
+  if (active.hasPlayedActionCardThisTurn) return [];
+
+  const liveRivals = getLiveRivals(state, playerId);
+  const playable: CardId[] = [];
+  const seen = new Set<CardId>();
+
+  for (const cardId of active.hand) {
+    if (seen.has(cardId)) continue;
+    if (!ACTION_CARD_IDS.includes(cardId)) continue;
+    const def = getCardDef(cardId);
+    if (def.targetMode === 'rival' && liveRivals.length === 0) continue;
+    seen.add(cardId);
+    playable.push(cardId);
+  }
+  return playable;
+}
+
+export function getPlayableCombatCards(
+  state: GameState,
+  playerId: string,
+  role: 'attacker' | 'defender'
+): CardId[] {
+  if (state.phase !== 'combat' || !state.activeCombat) return [];
+  const player = getPlayer(state, playerId);
+  if (!player) return [];
+
+  const allowed = role === 'attacker' ? COMBAT_ATK_CARD_IDS : COMBAT_DEF_CARD_IDS;
+  const seen = new Set<CardId>();
+  const playable: CardId[] = [];
+  for (const cardId of player.hand) {
+    if (seen.has(cardId)) continue;
+    if (!allowed.includes(cardId)) continue;
+    seen.add(cardId);
+    playable.push(cardId);
+  }
+  return playable;
+}
+
+function createMob(
+  state: GameState,
+  kind: 'slime_bug' | 'rogue_drone' | 'boss_jensen',
+  tileId: number,
+  bonusMaxHp = 0
+): MobEntity {
+  state.actionSeq += 1;
+  if (kind === 'boss_jensen') {
+    const maxHp = 14 + bonusMaxHp;
+    return {
+      id: `mob-boss-${state.turn}-${state.actionSeq}`,
+      kind: 'boss_jensen',
+      isBoss: true,
+      name: {
+        'zh-TW': '黑皮衣老黃',
+        en: 'Leather-Jacket Jensen',
+        ja: '革ジャン黄CEO',
+      },
+      sprite: './sprites/jensen_huang.webp',
+      tileId,
+      hp: maxHp,
+      maxHp,
+      atk: 3,
+      def: 1,
+      eva: 0,
+      rewardCoins: 28,
+      rewardCards: 2,
+    };
+  }
+  if (kind === 'rogue_drone') {
+    return {
+      id: `mob-drone-${state.turn}-${state.actionSeq}`,
+      kind: 'rogue_drone',
+      isBoss: false,
+      name: {
+        'zh-TW': '算力暴走機',
+        en: 'Rogue Compute Bot',
+        ja: '算力暴走機',
+      },
+      sprite: './sprites/sam_altman.webp',
+      tileId,
+      hp: 7,
+      maxHp: 7,
+      atk: 2,
+      def: 1,
+      eva: 0,
+      rewardCoins: 14,
+      rewardCards: 1,
+    };
+  }
+  return {
+    id: `mob-bug-${state.turn}-${state.actionSeq}`,
+    kind: 'slime_bug',
+    isBoss: false,
+    name: {
+      'zh-TW': '巨型蟲蟲',
+      en: 'Giant Bug',
+      ja: '巨大バグ',
+    },
+    sprite: './sprites/giant_cockroach.webp',
+    tileId,
+    hp: 6,
+    maxHp: 6,
+    atk: 1,
+    def: 0,
+    eva: 1,
+    rewardCoins: 12,
+    rewardCards: 1,
+  };
+}
+
+function startPlayerCombat(
+  state: GameState,
+  attacker: PlayerState,
+  defenderId: string,
+  defenderIsMob: boolean
+): void {
+  state.actionSeq += 1;
+  state.phase = 'combat';
+  state.pendingBranch = null;
+  state.pendingLevelUp = null;
+  state.pendingDuel = null;
+  state.pendingShop = null;
+  state.pendingTarget = null;
+  state.activeCombat = {
+    id: `combat-${state.turn}-${state.actionSeq}`,
+    attackerId: attacker.id,
+    defenderId,
+    attackerIsMob: false,
+    defenderIsMob,
+    tileId: attacker.tileId,
+    step: 'attacker_card',
+    damageToDefender: 0,
+    damageToAttacker: 0,
+    coinsTransferred: 0,
+    cardsRewarded: 0,
+    summary: { 'zh-TW': '', en: '', ja: '' },
+  };
+}
+
+function startBossAmbushCombat(
+  state: GameState,
+  boss: MobEntity,
+  victim: PlayerState
+): void {
+  state.actionSeq += 1;
+  const baseDice = rollDie(state, 6);
+  const total = Math.max(1, baseDice + boss.atk);
+  const attackRoll: CombatRollBreakdown = {
+    baseDice,
+    statBonus: boss.atk,
+    cardBonus: 0,
+    skillBonus: 0,
+    total,
+    naturalSix: baseDice === 6,
+  };
+  state.lastDiceRoll = {
+    seq: state.actionSeq,
+    rollerId: boss.id,
+    purpose: 'combat_atk',
+    dice: [baseDice],
+    total,
+  };
+  state.phase = 'combat';
+  state.pendingBranch = null;
+  state.pendingLevelUp = null;
+  state.pendingDuel = null;
+  state.pendingShop = null;
+  state.pendingTarget = null;
+  state.activeCombat = {
+    id: `combat-boss-${state.turn}-${state.actionSeq}`,
+    attackerId: boss.id,
+    defenderId: victim.id,
+    attackerIsMob: true,
+    defenderIsMob: false,
+    tileId: boss.tileId,
+    step: 'defender_choice',
+    attackRoll,
+    damageToDefender: 0,
+    damageToAttacker: 0,
+    coinsTransferred: 0,
+    cardsRewarded: 0,
+    summary: { 'zh-TW': '', en: '', ja: '' },
+  };
+  pushLog(state, 'boss', {
+    'zh-TW': `🔥 ${boss.name['zh-TW']} 追上了 ${victim.name}，發起 BOSS 突襲（攻擊骰 ${total}）！`,
+    en: `🔥 ${boss.name.en} caught ${victim.name} in a Boss Ambush (ATK roll ${total})!`,
+    ja: `🔥 ${boss.name.ja} が ${victim.name} に追いつきボス強襲（攻撃 ${total}）！`,
+  });
+}
+
+function pickRichestLivePlayer(
+  state: GameState,
+  fromTileId: number
+): PlayerState | undefined {
+  const alive = state.players.filter((p) => !p.isKo);
+  if (alive.length === 0) return undefined;
+  return [...alive].sort((a, b) => {
+    if (b.coins !== a.coins) return b.coins - a.coins;
+    if (b.level !== a.level) return b.level - a.level;
+    return (
+      findShortestPathDistance(fromTileId, a.tileId) -
+      findShortestPathDistance(fromTileId, b.tileId)
+    );
+  })[0];
+}
+
+function processRoundEndWorldEvents(state: GameState): boolean {
+  // 1. Spawn wandering normal mobs at Turn 6+ (max 2)
+  const normalMobs = state.mobs.filter((m) => !m.isBoss);
+  if (state.turn >= 6 && normalMobs.length < 2) {
+    const occupied = new Set<number>([
+      ...state.players.map((p) => p.tileId),
+      ...state.mobs.map((m) => m.tileId),
+    ]);
+    const candidates = BOARD_TILES.filter(
+      (t) => t.type !== 'home' && !occupied.has(t.id)
+    );
+    const fallback = BOARD_TILES.filter((t) => t.type !== 'home');
+    const spawnTile = pickOne(
+      state,
+      candidates.length > 0 ? candidates : fallback
+    );
+    const kind = pickOne(state, ['slime_bug', 'rogue_drone'] as const);
+    const mob = createMob(state, kind, spawnTile.id);
+    state.mobs.push(mob);
+    pushLog(state, 'event', {
+      'zh-TW': `👾 遊蕩野怪【${mob.name['zh-TW']}】出沒於第 #${mob.tileId} 格！`,
+      en: `👾 Wandering mob [${mob.name.en}] appeared on tile #${mob.tileId}!`,
+      ja: `👾 徘徊モンスター【${mob.name.ja}】がマス#${mob.tileId}に出現！`,
+    });
+  }
+
+  // 2. Move wandering normal mobs 1..2 steps
+  for (const mob of state.mobs) {
+    if (mob.isBoss) continue;
+    const steps = nextInt(state, 1, 2);
+    for (let s = 0; s < steps; s++) {
+      const tile = getTileById(mob.tileId);
+      mob.tileId = tile.next.length > 1 ? pickOne(state, tile.next) : tile.next[0];
+    }
+  }
+
+  // 3. Spawn or Respawn Boss Jensen at Turn 10+
+  let boss = state.mobs.find((m) => m.isBoss);
+  if (!boss) {
+    if (!state.bossSpawned && state.turn >= 10) {
+      const spawnTileId = state.players.some((p) => p.tileId === 28) ? 31 : 28;
+      boss = createMob(state, 'boss_jensen', spawnTileId, 0);
+      const target = pickRichestLivePlayer(state, boss.tileId);
+      boss.targetPlayerId = target?.id;
+      state.mobs.push(boss);
+      state.bossSpawned = true;
+      pushLog(state, 'boss', {
+        'zh-TW': `🚨 BOSS 降臨！黑皮衣老黃現身中央星光廣場（HP ${boss.maxHp}），鎖定最富有玩家！`,
+        en: `🚨 BOSS ALERT! Leather-Jacket Jensen enters the board (HP ${boss.maxHp}), hunting the richest player!`,
+        ja: `🚨 ボス降臨！革ジャン黄CEOが中央に出現（HP ${boss.maxHp}）、最富裕プレイヤーを追跡！`,
+      });
+    } else if (state.bossSpawned) {
+      const defeats = state.log.filter(
+        (e) => e.tone === 'boss' && e.text.en.includes(BOSS_DEFEAT_MARKER_EN)
+      );
+      if (defeats.length > 0) {
+        const lastDefeatTurn = defeats[defeats.length - 1].turn;
+        if (state.turn >= lastDefeatTurn + 5) {
+          const spawnTileId = state.players.some((p) => p.tileId === 28) ? 31 : 28;
+          boss = createMob(state, 'boss_jensen', spawnTileId, defeats.length * 2);
+          const target = pickRichestLivePlayer(state, boss.tileId);
+          boss.targetPlayerId = target?.id;
+          state.mobs.push(boss);
+          pushLog(state, 'boss', {
+            'zh-TW': `🚨 黑皮衣老黃攜更強算力重生（HP ${boss.maxHp}）！`,
+            en: `🚨 Leather-Jacket Jensen respawned stronger than ever (HP ${boss.maxHp})!`,
+            ja: `🚨 革ジャン黄CEOが強化されて復活（HP ${boss.maxHp}）！`,
+          });
+        }
+      }
+    }
+  }
+
+  // 4. Boss Jensen chases richest live player 2 tiles along BFS shortest path
+  if (boss) {
+    const target = pickRichestLivePlayer(state, boss.tileId);
+    if (target) {
+      boss.targetPlayerId = target.id;
+      for (let step = 0; step < 2; step++) {
+        if (boss.tileId === target.tileId) break;
+        boss.tileId = findNextStepToward(boss.tileId, target.tileId);
+        if (boss.tileId === target.tileId) break;
+      }
+      const victim =
+        boss.tileId === target.tileId
+          ? target
+          : state.players.find((p) => !p.isKo && p.tileId === boss!.tileId);
+      if (victim) {
+        startBossAmbushCombat(state, boss, victim);
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function advanceToNextTurn(state: GameState): void {
+  if (state.phase === 'game_over') return;
+
+  state.stepsRemaining = 0;
+  state.lastMovePath = [];
+  state.pendingBranch = null;
+  state.pendingLevelUp = null;
+  state.pendingDuel = null;
+  state.pendingShop = null;
+  state.pendingTarget = null;
+  state.activeCombat = null;
+
+  const nextIndex = (state.activePlayerIndex + 1) % state.players.length;
+  const wrappedRound = nextIndex === 0;
+  state.activePlayerIndex = nextIndex;
+
+  if (wrappedRound) {
+    state.turn += 1;
+    if (state.turn > state.maxTurns) {
+      finishGame(state);
+      return;
+    }
+  }
+
+  const nextPlayer = getActivePlayer(state);
+  nextPlayer.hasUsedSkillThisTurn = false;
+  nextPlayer.hasPlayedActionCardThisTurn = false;
+  nextPlayer.tempAtkBonus = 0;
+  nextPlayer.bonusWinSteal = 0;
+  nextPlayer.extraRollDice = 0;
+  nextPlayer.fixedMoveValue = null;
+  if (nextPlayer.skillCooldownLeft > 0) {
+    nextPlayer.skillCooldownLeft -= 1;
+  }
+
+  if (wrappedRound) {
+    const ambushTriggered = processRoundEndWorldEvents(state);
+    if (ambushTriggered) {
+      return;
+    }
+  }
+
+  state.phase = nextPlayer.isKo ? 'recovery_roll' : 'turn_start';
+}
+
+function resolveLandingTile(state: GameState, player: PlayerState): void {
+  const tile = getTileById(player.tileId);
+
+  switch (tile.type) {
+    case 'home': {
+      // Passive + Level-Up already offered on entering tile
+      advanceToNextTurn(state);
+      return;
+    }
+    case 'coins_plus': {
+      const base = nextInt(state, 6, 10);
+      const bonus = player.characterId === 'deepseek' ? 3 : 0;
+      const total = base + bonus;
+      player.coins += total;
+      player.stats.coinsEarned += total;
+      pushLog(state, 'coin', {
+        'zh-TW': `💰 ${player.name} 踩到星幣+格，獲得 +${total} 星幣${bonus > 0 ? '（含低價推論+3）' : ''}！`,
+        en: `💰 ${player.name} landed on Coins+ and gained +${total} coins${bonus > 0 ? ' (incl. +3 passive)' : ''}!`,
+        ja: `💰 ${player.name} がコイン+マスで +${total} コイン獲得！`,
+      });
+      advanceToNextTurn(state);
+      return;
+    }
+    case 'coins_minus': {
+      const loss = nextInt(state, 5, 8);
+      const actual = Math.min(player.coins, loss);
+      player.coins -= actual;
+      pushLog(state, 'coin', {
+        'zh-TW': `💸 ${player.name} 誤觸算力帳單格，損失 -${actual} 星幣！`,
+        en: `💸 ${player.name} hit a Compute Bill tile and lost -${actual} coins!`,
+        ja: `💸 ${player.name} が課金マスで -${actual} コイン失った！`,
+      });
+      advanceToNextTurn(state);
+      return;
+    }
+    case 'draw': {
+      const drawn = drawCards(state, player, 1);
+      const bonus = player.characterId === 'gemini' ? 2 : 0;
+      if (bonus > 0) {
+        player.coins += bonus;
+        player.stats.coinsEarned += bonus;
+      }
+      pushLog(state, 'info', {
+        'zh-TW': `🃏 ${player.name} 抵達抽牌格，抽到 ${drawn.length} 張牌${bonus > 0 ? '並觸發多模態 +2 星幣' : ''}！`,
+        en: `🃏 ${player.name} landed on Draw and drew ${drawn.length} card${bonus > 0 ? ' (+2 passive coins)' : ''}!`,
+        ja: `🃏 ${player.name} がドローマスで${drawn.length}枚ドロー${bonus > 0 ? '＆+2コイン' : ''}！`,
+      });
+      advanceToNextTurn(state);
+      return;
+    }
+    case 'event': {
+      if (player.characterId === 'deepseek') {
+        player.coins += 3;
+        player.stats.coinsEarned += 3;
+      }
+      const ev = nextInt(state, 0, 5);
+      if (ev === 0) {
+        player.coins += 10;
+        player.stats.coinsEarned += 10;
+        pushLog(state, 'event', {
+          'zh-TW': `✨ 隨機事件【GPU 算力分紅】：${player.name} 獲得 +10 星幣！`,
+          en: `✨ Event [GPU Dividend]: ${player.name} received +10 coins!`,
+          ja: `✨ イベント【GPU配当】：${player.name} は +10 コイン獲得！`,
+        });
+      } else if (ev === 1) {
+        const lost = Math.min(player.coins, 5);
+        player.coins -= lost;
+        pushLog(state, 'event', {
+          'zh-TW': `⚠️ 隨機事件【Token 限流罰款】：${player.name} 損失 -${lost} 星幣！`,
+          en: `⚠️ Event [Token Rate-Limit]: ${player.name} lost -${lost} coins!`,
+          ja: `⚠️ イベント【トークン制限】：${player.name} は -${lost} コイン失った！`,
+        });
+      } else if (ev === 2) {
+        player.hp = Math.min(player.maxHp, player.hp + 3);
+        player.shield += 1;
+        pushLog(state, 'event', {
+          'zh-TW': `🛡️ 隨機事件【緊急熱修補丁】：${player.name} 恢復 +3 HP 並獲得 +1 護盾！`,
+          en: `🛡️ Event [Hotfix Patch]: ${player.name} healed +3 HP and gained +1 Shield!`,
+          ja: `🛡️ イベント【緊急パッチ】：${player.name} はHP+3＆シールド+1獲得！`,
+        });
+      } else if (ev === 3) {
+        const drawn = drawCards(state, player, 2);
+        pushLog(state, 'event', {
+          'zh-TW': `📚 隨機事件【無限上下文擴容】：${player.name} 額外抽取 ${drawn.length} 張牌！`,
+          en: `📚 Event [Context Window Expansion]: ${player.name} drew ${drawn.length} cards!`,
+          ja: `📚 イベント【コンテキスト拡張】：${player.name} は${drawn.length}枚ドロー！`,
+        });
+      } else if (ev === 4) {
+        for (const p of state.players) {
+          p.coins += 6;
+          p.stats.coinsEarned += 6;
+        }
+        pushLog(state, 'event', {
+          'zh-TW': `🎁 隨機事件【開源雲端空投】：全體玩家皆獲得 +6 星幣！`,
+          en: `🎁 Event [Open-Source Airdrop]: All players gained +6 coins!`,
+          ja: `🎁 イベント【クラウド空投】：全プレイヤーに +6 コイン！`,
+        });
+      } else {
+        const dest = pickOne(
+          state,
+          BOARD_TILES.filter((t) => t.id !== player.tileId && t.type !== 'trap')
+        );
+        player.tileId = dest.id;
+        state.lastMovePath.push(dest.id);
+        pushLog(state, 'event', {
+          'zh-TW': `🌌 隨機事件【量子傳送波動】：${player.name} 被傳送至第 #${dest.id} 格！`,
+          en: `🌌 Event [Quantum Glitch]: ${player.name} warped to tile #${dest.id}!`,
+          ja: `🌌 イベント【量子ゆらぎ】：${player.name} はマス#${dest.id}へ転送！`,
+        });
+      }
+      advanceToNextTurn(state);
+      return;
+    }
+    case 'warp': {
+      if (tile.warpTo !== undefined) {
+        player.tileId = tile.warpTo;
+        state.lastMovePath.push(tile.warpTo);
+        pushLog(state, 'event', {
+          'zh-TW': `🌀 ${player.name} 穿越星穹傳送門，抵達第 #${tile.warpTo} 格！`,
+          en: `🌀 ${player.name} warped through the portal to tile #${tile.warpTo}!`,
+          ja: `🌀 ${player.name} がワープ門を通過しマス#${tile.warpTo}へ！`,
+        });
+      }
+      advanceToNextTurn(state);
+      return;
+    }
+    case 'trap': {
+      const res = applyDamageToPlayer(player, 2);
+      player.stats.trapsTriggered += 1;
+      pushLog(state, 'combat', {
+        'zh-TW': `💥 ${player.name} 誤踩星域自然陷阱，受到 2 點傷害${res.ko ? '並被擊倒！' : '！'}`,
+        en: `💥 ${player.name} triggered a hazard trap for 2 damage${res.ko ? ' and was KO’d!' : '!'}`,
+        ja: `💥 ${player.name} が自然トラップで2ダメージ${res.ko ? '・KO！' : '！'}`,
+      });
+      advanceToNextTurn(state);
+      return;
+    }
+    case 'mob': {
+      let mob = state.mobs.find((m) => m.tileId === player.tileId);
+      if (!mob) {
+        const kind = pickOne(state, ['slime_bug', 'rogue_drone'] as const);
+        mob = createMob(state, kind, player.tileId);
+        state.mobs.push(mob);
+      }
+      pushLog(state, 'combat', {
+        'zh-TW': `👾 ${player.name} 遭遇野怪【${mob.name['zh-TW']}】，戰鬥開始！`,
+        en: `👾 ${player.name} encountered [${mob.name.en}] — battle begins!`,
+        ja: `👾 ${player.name} が【${mob.name.ja}】と遭遇、バトル開始！`,
+      });
+      startPlayerCombat(state, player, mob.id, true);
+      return;
+    }
+    case 'duel': {
+      const rivals = getLiveRivals(state, player.id);
+      if (rivals.length === 0) {
+        player.coins += 6;
+        player.stats.coinsEarned += 6;
+        pushLog(state, 'coin', {
+          'zh-TW': `⚔️ 決鬥格無人可戰，${player.name} 獲得 +6 戰備星幣！`,
+          en: `⚔️ No live rivals for Duel tile — ${player.name} collects +6 coins!`,
+          ja: `⚔️ 対戦可能な相手がおらず、${player.name} は+6コイン獲得！`,
+        });
+        advanceToNextTurn(state);
+        return;
+      }
+      const target = [...rivals].sort((a, b) => {
+        if (b.coins !== a.coins) return b.coins - a.coins;
+        return (
+          findShortestPathDistance(player.tileId, a.tileId) -
+          findShortestPathDistance(player.tileId, b.tileId)
+        );
+      })[0];
+      pushLog(state, 'combat', {
+        'zh-TW': `⚔️ 強襲決鬥格觸發！${player.name} 遠距挑戰 ${target.name}！`,
+        en: `⚔️ Duel tile triggered! ${player.name} challenges ${target.name}!`,
+        ja: `⚔️ 強襲決闘マス発動！${player.name} が ${target.name} に挑む！`,
+      });
+      startPlayerCombat(state, player, target.id, false);
+      return;
+    }
+    case 'heal': {
+      const before = player.hp;
+      player.hp = Math.min(player.maxHp, player.hp + 4);
+      player.movePenalty = 0;
+      pushLog(state, 'info', {
+        'zh-TW': `💚 ${player.name} 在恢復神社恢復了 +${player.hp - before} HP！`,
+        en: `💚 ${player.name} rested at the Heal Shrine (+${player.hp - before} HP)!`,
+        ja: `💚 ${player.name} が回復神社でHP+${player.hp - before}回復！`,
+      });
+      advanceToNextTurn(state);
+      return;
+    }
+    case 'shop': {
+      const pool = shuffle(state, ALL_CARD_IDS).slice(0, 3);
+      state.phase = 'choose_shop';
+      state.pendingShop = {
+        playerId: player.id,
+        tileId: player.tileId,
+        items: pool.map((cardId) => ({
+          cardId,
+          price: getShopPrice(player, cardId),
+        })),
+      };
+      return;
+    }
+  }
+}
+
+function checkLandingOrContinue(state: GameState, player: PlayerState): void {
+  if (player.isKo) {
+    advanceToNextTurn(state);
+    return;
+  }
+  if (state.stepsRemaining > 0) {
+    state.phase = 'moving';
+    return;
+  }
+  resolveLandingTile(state, player);
+}
+
+function checkPostDuelTriggers(state: GameState, player: PlayerState): void {
+  const mobHere = state.mobs.find((m) => m.tileId === player.tileId);
+  if (mobHere) {
+    pushLog(state, mobHere.isBoss ? 'boss' : 'combat', {
+      'zh-TW': `⚔️ ${player.name} 與【${mobHere.name['zh-TW']}】狹路相逢！`,
+      en: `⚔️ ${player.name} clashed with [${mobHere.name.en}]!`,
+      ja: `⚔️ ${player.name} が【${mobHere.name.ja}】と激突！`,
+    });
+    startPlayerCombat(state, player, mobHere.id, true);
+    return;
+  }
+  checkLandingOrContinue(state, player);
+}
+
+function checkPostHomeTriggers(state: GameState, player: PlayerState): void {
+  const rivalsHere = state.players.filter(
+    (p) => !p.isKo && p.id !== player.id && p.tileId === player.tileId
+  );
+  if (rivalsHere.length > 0) {
+    const target = [...rivalsHere].sort((a, b) => b.coins - a.coins)[0];
+    state.phase = 'prompt_duel';
+    state.pendingDuel = {
+      attackerId: player.id,
+      defenderId: target.id,
+      tileId: player.tileId,
+      stepsRemaining: state.stepsRemaining,
+    };
+    return;
+  }
+  checkPostDuelTriggers(state, player);
+}
+
+function enterTileStep(
+  state: GameState,
+  player: PlayerState,
+  nextTileId: number
+): void {
+  player.tileId = nextTileId;
+  state.stepsRemaining = Math.max(0, state.stepsRemaining - 1);
+  state.lastMovePath.push(nextTileId);
+
+  // Priority 1: Rival-owned placed trap
+  const trapIdx = state.traps.findIndex(
+    (t) => t.tileId === nextTileId && t.ownerPlayerId !== player.id
+  );
+  if (trapIdx !== -1) {
+    const [trap] = state.traps.splice(trapIdx, 1);
+    const owner = getPlayer(state, trap.ownerPlayerId);
+    player.stats.trapsTriggered += 1;
+
+    if (trap.kind === 'bomb') {
+      const dmg = trap.damage ?? 3;
+      const res = applyDamageToPlayer(player, dmg, owner);
+      pushLog(state, 'combat', {
+        'zh-TW': `💣 ${player.name} 踩中 ${owner?.name ?? '對手'} 的高爆炸彈（-${dmg} HP）${res.ko ? `並被擊倒掉落 ${res.coinsTransferred} 幣！` : '！'}`,
+        en: `💣 ${player.name} stepped on ${owner?.name ?? 'a rival'}'s Bomb Trap (-${dmg} HP)${res.ko ? ` and dropped ${res.coinsTransferred} coins!` : '!'}`,
+        ja: `💣 ${player.name} が爆弾トラップ発動（-${dmg} HP）${res.ko ? '・KO！' : '！'}`,
+      });
+      if (res.ko) {
+        state.stepsRemaining = 0;
+        advanceToNextTurn(state);
+        return;
+      }
+    } else {
+      const amount = Math.min(player.coins, trap.coinSteal ?? 10);
+      player.coins -= amount;
+      if (owner) {
+        owner.coins += amount;
+        owner.stats.coinsEarned += amount;
+      }
+      pushLog(state, 'coin', {
+        'zh-TW': `🧾 ${player.name} 踩中課稅陷阱，繳交 ${amount} 星幣給 ${owner?.name ?? '對手'}！`,
+        en: `🧾 ${player.name} triggered a Tax Trap and paid ${amount} coins to ${owner?.name ?? 'owner'}!`,
+        ja: `🧾 ${player.name} が課税トラップを踏み、${amount} コイン徴収された！`,
+      });
+    }
+  }
+
+  // Priority 2: Passing or landing on Home tile
+  const tile = getTileById(nextTileId);
+  if (tile.type === 'home') {
+    if (player.characterId === 'claude' && player.hp < player.maxHp) {
+      player.hp = Math.min(player.maxHp, player.hp + 1);
+      pushLog(state, 'skill', {
+        'zh-TW': `✨ 小克被動【法典秩序】觸發，經過升星之家恢復 +1 HP！`,
+        en: `✨ Claude's [Order of the Codex] healed +1 HP at the Home pad!`,
+        ja: `✨ クロードの【法典の秩序】発動、HP+1回復！`,
+      });
+    }
+    const cost = getLevelUpCost(player);
+    if (player.level < 3 && player.coins >= cost) {
+      state.phase = 'prompt_levelup';
+      state.pendingLevelUp = {
+        playerId: player.id,
+        tileId: nextTileId,
+        nextLevel: player.level + 1,
+        cost,
+        stepsRemaining: state.stepsRemaining,
+      };
+      return;
+    }
+  }
+
+  // Priority 3..5: Rival duel -> Mob -> Continue / Landing
+  checkPostHomeTriggers(state, player);
+}
+
+function resolveCombatAgainstMob(
+  state: GameState,
+  combat: ActiveCombat,
+  attacker: PlayerState,
+  mob: MobEntity
+): void {
+  const atkRoll = combat.attackRoll!;
+  const defDice = rollDie(state, 6);
+  const defTotal = Math.max(1, defDice + mob.def);
+  combat.defenderAction = 'defend';
+  combat.defenseRoll = {
+    baseDice: defDice,
+    statBonus: mob.def,
+    cardBonus: 0,
+    skillBonus: 0,
+    total: defTotal,
+    naturalSix: defDice === 6,
+  };
+
+  const dmgToMob = Math.max(1, atkRoll.total - defTotal);
+  combat.damageToDefender = dmgToMob;
+  mob.hp = Math.max(0, mob.hp - dmgToMob);
+  if (mob.isBoss) {
+    attacker.stats.bossHits += 1;
+  }
+
+  if (mob.hp === 0) {
+    combat.koVictimId = mob.id;
+    attacker.coins += mob.rewardCoins;
+    attacker.stats.coinsEarned += mob.rewardCoins;
+    attacker.stats.duelsWon += 1;
+    const drawn = drawCards(state, attacker, mob.rewardCards);
+    combat.coinsTransferred += mob.rewardCoins;
+    combat.cardsRewarded = drawn.length;
+    state.mobs = state.mobs.filter((m) => m.id !== mob.id);
+    combat.step = 'resolved';
+    combat.summary = {
+      'zh-TW': `${attacker.name} 擊敗【${mob.name['zh-TW']}】，獲得 +${mob.rewardCoins} 星幣與 ${drawn.length} 張牌！`,
+      en: `${attacker.name} ${mob.isBoss ? BOSS_DEFEAT_MARKER_EN : `defeated ${mob.name.en}`}, earning +${mob.rewardCoins} coins & ${drawn.length} card(s)!`,
+      ja: `${attacker.name} が【${mob.name.ja}】を撃破！+${mob.rewardCoins}コイン＆${drawn.length}枚獲得！`,
+    };
+    pushLog(state, mob.isBoss ? 'boss' : 'combat', combat.summary);
+    return;
+  }
+
+  // Mob survives -> counter-attack!
+  const counterAtkDice = rollDie(state, 6);
+  const counterAtkTotal = Math.max(1, counterAtkDice + mob.atk);
+  combat.counterAttackRoll = {
+    baseDice: counterAtkDice,
+    statBonus: mob.atk,
+    cardBonus: 0,
+    skillBonus: 0,
+    total: counterAtkTotal,
+    naturalSix: counterAtkDice === 6,
+  };
+
+  const atkChar = getCharacterDef(attacker.characterId);
+  const counterDefDice = rollDie(state, 6);
+  let counterDefSkillBonus = 0;
+  if (attacker.characterId === 'grok' && counterDefDice === 6) {
+    counterDefSkillBonus += 2;
+    combat.coinsTransferred += applyGrokNat6Bonus(attacker);
+  }
+  const counterDefTotal = Math.max(
+    1,
+    counterDefDice + atkChar.def + counterDefSkillBonus
+  );
+  combat.counterDefenseRoll = {
+    baseDice: counterDefDice,
+    statBonus: atkChar.def,
+    cardBonus: 0,
+    skillBonus: counterDefSkillBonus,
+    total: counterDefTotal,
+    naturalSix: counterDefDice === 6,
+  };
+
+  const dmgToPlayer = Math.max(1, counterAtkTotal - counterDefTotal);
+  combat.damageToAttacker = dmgToPlayer;
+  const res = applyDamageToPlayer(attacker, dmgToPlayer);
+  if (res.ko) {
+    combat.koVictimId = attacker.id;
+    combat.coinsTransferred = res.coinsTransferred;
+  }
+
+  combat.step = 'resolved';
+  combat.summary = {
+    'zh-TW': `${attacker.name} 對【${mob.name['zh-TW']}】造成 ${dmgToMob} 傷，遭受反擊 ${dmgToPlayer} 傷${res.ko ? '並被擊倒！' : '！'}`,
+    en: `${attacker.name} dealt ${dmgToMob} to ${mob.name.en} and took ${dmgToPlayer} counter damage${res.ko ? ' (KO!)' : '!'}`,
+    ja: `${attacker.name} が${dmgToMob}ダメージを与え、反撃で${dmgToPlayer}ダメージ${res.ko ? '（KO！）' : '！'}`,
+  };
+  pushLog(state, mob.isBoss ? 'boss' : 'combat', combat.summary);
+}
+
+function handleUseSkill(
+  state: GameState,
+  player: PlayerState,
+  action: Extract<ClientAction, { type: 'use_skill' }>
+): boolean {
+  if (
+    state.phase !== 'turn_start' &&
+    !(state.phase === 'choose_target' && state.pendingTarget?.source === 'skill')
+  ) {
+    return false;
+  }
+  if (player.isKo || player.hasUsedSkillThisTurn || player.skillCooldownLeft > 0) {
+    return false;
+  }
+
+  const charDef = getCharacterDef(player.characterId);
+  const liveRivals = getLiveRivals(state, player.id);
+
+  switch (player.characterId) {
+    case 'gemini': {
+      if (!action.mode) {
+        state.phase = 'choose_target';
+        state.pendingTarget = {
+          playerId: player.id,
+          source: 'skill',
+          mode: 'dice_value',
+          validTargetIds: ['double', '1', '2', '3', '4', '5', '6'],
+        };
+        return true;
+      }
+      if (action.mode === 'fixed') {
+        const val = Math.min(6, Math.max(1, Math.floor(action.diceValue ?? 4)));
+        player.fixedMoveValue = val;
+      } else {
+        player.extraRollDice += 1;
+      }
+      drawCards(state, player, 1);
+      player.skillCooldownLeft = charDef.skillCooldown;
+      player.hasUsedSkillThisTurn = true;
+      state.phase = 'turn_start';
+      state.pendingTarget = null;
+      pushLog(state, 'skill', {
+        'zh-TW': `🌟 ${player.name} 發動【雙子星躍遷】(${action.mode === 'fixed' ? `指定 ${player.fixedMoveValue} 步` : '2d6 衝刺'}) 並抽 1 張牌！`,
+        en: `🌟 ${player.name} used [Gemini Leap] (${action.mode === 'fixed' ? `exact ${player.fixedMoveValue}` : '2d6 dash'}) and drew 1 card!`,
+        ja: `🌟 ${player.name} が【ジェミニ・リープ】発動＆1枚ドロー！`,
+      });
+      return true;
+    }
+
+    case 'chatgpt': {
+      player.tempAtkBonus += 2;
+      player.bonusWinSteal += 5;
+      player.skillCooldownLeft = charDef.skillCooldown;
+      player.hasUsedSkillThisTurn = true;
+      state.phase = 'turn_start';
+      state.pendingTarget = null;
+      pushLog(state, 'skill', {
+        'zh-TW': `🐉 ${player.name} 發動【白龍熾焰】：本回合 ATK +2，勝場額外搶 +5 星幣！`,
+        en: `🐉 ${player.name} used [Ivory Dragon Flame]: +2 ATK this turn & +5 bonus steal on duel win!`,
+        ja: `🐉 ${player.name} が【白龍熾焔】発動：ATK+2＆勝利時+5コイン強奪！`,
+      });
+      return true;
+    }
+
+    case 'claude': {
+      if (!action.targetId && liveRivals.length > 0 && state.phase === 'turn_start') {
+        state.phase = 'choose_target';
+        state.pendingTarget = {
+          playerId: player.id,
+          source: 'skill',
+          mode: 'rival',
+          validTargetIds: liveRivals.map((r) => r.id),
+        };
+        return true;
+      }
+      player.shield += 3;
+      const target = action.targetId
+        ? getPlayer(state, action.targetId)
+        : liveRivals[0];
+      let discarded: CardId | null = null;
+      if (target && target.id !== player.id) {
+        discarded = discardRandomCard(state, target);
+      }
+      player.skillCooldownLeft = charDef.skillCooldown;
+      player.hasUsedSkillThisTurn = true;
+      state.phase = 'turn_start';
+      state.pendingTarget = null;
+      pushLog(state, 'skill', {
+        'zh-TW': `✝️ ${player.name} 發動【聖典結界】：獲得 +3 護盾${discarded && target ? `，並棄掉 ${target.name} 1 張牌` : ''}！`,
+        en: `✝️ ${player.name} used [Constitutional Ward]: +3 Shield${discarded && target ? ` & discarded 1 card from ${target.name}` : ''}!`,
+        ja: `✝️ ${player.name} が【聖典結界】発動：シールド+3${discarded && target ? `＆${target.name}の手札1枚破棄` : ''}！`,
+      });
+      return true;
+    }
+
+    case 'grok': {
+      if (liveRivals.length === 0) return false;
+      if (!action.mode || !action.targetId) {
+        state.phase = 'choose_target';
+        state.pendingTarget = {
+          playerId: player.id,
+          source: 'skill',
+          mode: 'grok_mode',
+          validTargetIds: liveRivals.map((r) => r.id),
+        };
+        return true;
+      }
+      const target = getPlayer(state, action.targetId);
+      if (!target || target.id === player.id || target.isKo) return false;
+
+      player.skillCooldownLeft = charDef.skillCooldown;
+      player.hasUsedSkillThisTurn = true;
+      state.phase = 'turn_start';
+      state.pendingTarget = null;
+
+      if (action.mode === 'swap') {
+        const tmp = player.tileId;
+        player.tileId = target.tileId;
+        target.tileId = tmp;
+        pushLog(state, 'skill', {
+          'zh-TW': `😈 ${player.name} 發動【毒舌反擊・換位】，與 ${target.name} 互換棋盤位置！`,
+          en: `😈 ${player.name} used [Venom Retort: Swap] and traded tiles with ${target.name}!`,
+          ja: `😈 ${player.name} が【毒舌カウンター・交換】で ${target.name} と位置交換！`,
+        });
+      } else {
+        const res = applyDamageToPlayer(target, 2, player);
+        if (res.ko) {
+          player.stats.duelsWon += 1;
+        }
+        pushLog(state, 'skill', {
+          'zh-TW': `😈 ${player.name} 發動【毒舌反擊・直傷】，對 ${target.name} 造成 2 點傷害${res.ko ? `並擊倒奪取 ${res.coinsTransferred} 幣！` : '！'}`,
+          en: `😈 ${player.name} used [Venom Retort: Strike], dealing 2 damage to ${target.name}${res.ko ? ` (KO! +${res.coinsTransferred} coins)` : '!'}`,
+          ja: `😈 ${player.name} が【毒舌カウンター】で ${target.name} に2ダメージ${res.ko ? '・KO！' : '！'}`,
+        });
+      }
+      return true;
+    }
+
+    case 'deepseek': {
+      player.coins += 8;
+      player.stats.coinsEarned += 8;
+      player.levelUpDiscountPct = 25;
+      player.skillCooldownLeft = charDef.skillCooldown;
+      player.hasUsedSkillThisTurn = true;
+      state.phase = 'turn_start';
+      state.pendingTarget = null;
+      pushLog(state, 'skill', {
+        'zh-TW': `🐳 ${player.name} 發動【極致省算】：立刻 +8 星幣，下次升星費用 -25%！`,
+        en: `🐳 ${player.name} used [Frugal Compute]: +8 coins & -25% next Level-Up cost!`,
+        ja: `🐳 ${player.name} が【極致省算】発動：+8コイン＆次レベルアップ25%OFF！`,
+      });
+      return true;
+    }
+  }
+}
+
+function handlePlayCard(
+  state: GameState,
+  player: PlayerState,
+  action: Extract<ClientAction, { type: 'play_card' }>
+): boolean {
+  if (
+    state.phase !== 'turn_start' &&
+    !(state.phase === 'choose_target' && state.pendingTarget?.source === 'card')
+  ) {
+    return false;
+  }
+  if (player.isKo || player.hasPlayedActionCardThisTurn) return false;
+  if (!ACTION_CARD_IDS.includes(action.cardId)) return false;
+  if (!player.hand.includes(action.cardId)) return false;
+
+  const cardDef = getCardDef(action.cardId);
+  const liveRivals = getLiveRivals(state, player.id);
+
+  // Interactive target selection when omitted
+  if (cardDef.targetMode === 'rival' && !action.targetId) {
+    if (liveRivals.length === 0) return false;
+    state.phase = 'choose_target';
+    state.pendingTarget = {
+      playerId: player.id,
+      source: 'card',
+      cardId: action.cardId,
+      mode: 'rival',
+      validTargetIds: liveRivals.map((r) => r.id),
+    };
+    return true;
+  }
+
+  if (cardDef.targetMode === 'dice_value' && action.diceValue === undefined) {
+    state.phase = 'choose_target';
+    state.pendingTarget = {
+      playerId: player.id,
+      source: 'card',
+      cardId: action.cardId,
+      mode: 'dice_value',
+      validTargetIds: ['1', '2', '3', '4', '5', '6'],
+    };
+    return true;
+  }
+
+  // Validate target rival if required
+  let targetRival: PlayerState | undefined;
+  if (cardDef.targetMode === 'rival') {
+    targetRival = action.targetId ? getPlayer(state, action.targetId) : undefined;
+    if (!targetRival || targetRival.id === player.id || targetRival.isKo) return false;
+  }
+
+  // Consume card
+  removeCardFromHand(player, action.cardId);
+  player.hasPlayedActionCardThisTurn = true;
+  player.stats.cardsPlayed += 1;
+  state.phase = 'turn_start';
+  state.pendingTarget = null;
+
+  switch (action.cardId) {
+    case 'dash_double': {
+      player.extraRollDice += 1;
+      pushLog(state, 'info', {
+        'zh-TW': `⚡ ${player.name} 打出【${cardDef.name['zh-TW']}】：本回合 2d6 雙倍移動！`,
+        en: `⚡ ${player.name} played [${cardDef.name.en}]: 2d6 movement this turn!`,
+        ja: `⚡ ${player.name} が【${cardDef.name.ja}】を使用：2d6移動！`,
+      });
+      return true;
+    }
+    case 'precision_dice': {
+      const val = Math.min(6, Math.max(1, Math.floor(action.diceValue ?? 6)));
+      player.fixedMoveValue = val;
+      pushLog(state, 'info', {
+        'zh-TW': `🎯 ${player.name} 打出【${cardDef.name['zh-TW']}】，鎖定本回合前進 ${val} 步！`,
+        en: `🎯 ${player.name} played [${cardDef.name.en}] and locked movement to ${val}!`,
+        ja: `🎯 ${player.name} が【${cardDef.name.ja}】で移動歩数を${val}に固定！`,
+      });
+      return true;
+    }
+    case 'star_warp': {
+      const candidateHomes = HOME_TILE_IDS.filter((id) => id !== player.tileId);
+      const nearestHome = [...(candidateHomes.length > 0 ? candidateHomes : HOME_TILE_IDS)].sort(
+        (a, b) =>
+          findShortestPathDistance(player.tileId, a) -
+          findShortestPathDistance(player.tileId, b)
+      )[0];
+      player.tileId = nearestHome;
+      if (player.characterId === 'claude' && player.hp < player.maxHp) {
+        player.hp = Math.min(player.maxHp, player.hp + 1);
+      }
+      pushLog(state, 'event', {
+        'zh-TW': `🌀 ${player.name} 打出【${cardDef.name['zh-TW']}】，瞬間傳送至升星之家 #${nearestHome}！`,
+        en: `🌀 ${player.name} played [${cardDef.name.en}] and warped to Home #${nearestHome}!`,
+        ja: `🌀 ${player.name} が【${cardDef.name.ja}】でホーム#${nearestHome}へワープ！`,
+      });
+      const cost = getLevelUpCost(player);
+      if (player.level < 3 && player.coins >= cost) {
+        state.phase = 'prompt_levelup';
+        state.pendingLevelUp = {
+          playerId: player.id,
+          tileId: nearestHome,
+          nextLevel: player.level + 1,
+          cost,
+          stepsRemaining: 0,
+        };
+      }
+      return true;
+    }
+    case 'chaos_swap': {
+      const target = targetRival!;
+      const tmp = player.tileId;
+      player.tileId = target.tileId;
+      target.tileId = tmp;
+      pushLog(state, 'event', {
+        'zh-TW': `🔀 ${player.name} 打出【${cardDef.name['zh-TW']}】，與 ${target.name} 互換位置！`,
+        en: `🔀 ${player.name} played [${cardDef.name.en}] and swapped tiles with ${target.name}!`,
+        ja: `🔀 ${player.name} が【${cardDef.name.ja}】で ${target.name} と位置交換！`,
+      });
+      return true;
+    }
+    case 'coin_heist': {
+      const target = targetRival!;
+      const rollAmt = nextInt(state, 6, 10);
+      const stolen = Math.min(target.coins, rollAmt);
+      target.coins -= stolen;
+      player.coins += stolen;
+      player.stats.coinsEarned += stolen;
+      pushLog(state, 'coin', {
+        'zh-TW': `💰 ${player.name} 打出【${cardDef.name['zh-TW']}】，從 ${target.name} 搶走 ${stolen} 星幣！`,
+        en: `💰 ${player.name} played [${cardDef.name.en}] and stole ${stolen} coins from ${target.name}!`,
+        ja: `💰 ${player.name} が【${cardDef.name.ja}】で ${target.name} から${stolen}コイン強奪！`,
+      });
+      return true;
+    }
+    case 'bomb_trap':
+    case 'tax_trap': {
+      const tileId = action.tileId !== undefined ? action.tileId : player.tileId;
+      const isBomb = action.cardId === 'bomb_trap';
+      state.traps.push({
+        id: `trap-${state.turn}-${state.actionSeq + 1}-${state.traps.length}`,
+        tileId,
+        ownerPlayerId: player.id,
+        kind: isBomb ? 'bomb' : 'tax',
+        damage: isBomb ? 3 : undefined,
+        coinSteal: isBomb ? undefined : 10,
+      });
+      pushLog(state, 'event', {
+        'zh-TW': `${cardDef.icon} ${player.name} 在第 #${tileId} 格埋設了【${cardDef.name['zh-TW']}】！`,
+        en: `${cardDef.icon} ${player.name} planted [${cardDef.name.en}] on tile #${tileId}!`,
+        ja: `${cardDef.icon} ${player.name} がマス#${tileId}に【${cardDef.name.ja}】を設置！`,
+      });
+      return true;
+    }
+    case 'global_tax': {
+      const mode = nextInt(state, 0, 1);
+      if (mode === 0) {
+        for (const rival of state.players) {
+          if (rival.id === player.id) continue;
+          rival.coins = Math.max(0, rival.coins - 5);
+        }
+        player.coins += 6;
+        player.stats.coinsEarned += 6;
+        pushLog(state, 'event', {
+          'zh-TW': `🌪️ ${player.name} 發動【全場大混亂・星域稅】：全體對手 -5 幣，${player.name} 收稅 +6 幣！`,
+          en: `🌪️ ${player.name} triggered [Pantheon Chaos: Tax]: all rivals -5 coins, ${player.name} +6 coins!`,
+          ja: `🌪️ ${player.name} が【カオス・ストーム】発動：全ライバル-5コイン！`,
+        });
+      } else {
+        const positions = state.players.map((p) => p.tileId);
+        const shuffled = shuffle(state, positions);
+        state.players.forEach((p, idx) => {
+          p.tileId = shuffled[idx];
+        });
+        pushLog(state, 'event', {
+          'zh-TW': `🌪️ ${player.name} 發動【全場大混亂・空間洗牌】：全體玩家位置大重組！`,
+          en: `🌪️ ${player.name} triggered [Pantheon Chaos: Shuffle]: all player positions scrambled!`,
+          ja: `🌪️ ${player.name} が【カオス・ストーム】発動：全員の位置シャッフル！`,
+        });
+      }
+      return true;
+    }
+    case 'heal_elixir': {
+      const before = player.hp;
+      player.hp = Math.min(player.maxHp, player.hp + 4);
+      player.movePenalty = 0;
+      pushLog(state, 'info', {
+        'zh-TW': `🧪 ${player.name} 使用【${cardDef.name['zh-TW']}】，恢復 +${player.hp - before} HP！`,
+        en: `🧪 ${player.name} used [${cardDef.name.en}] and healed +${player.hp - before} HP!`,
+        ja: `🧪 ${player.name} が【${cardDef.name.ja}】でHP+${player.hp - before}回復！`,
+      });
+      return true;
+    }
+    case 'draw_feast': {
+      const drawn = drawCards(state, player, 2);
+      player.coins += 4;
+      player.stats.coinsEarned += 4;
+      pushLog(state, 'coin', {
+        'zh-TW': `🃏 ${player.name} 打出【${cardDef.name['zh-TW']}】，抽 ${drawn.length} 張牌並獲得 +4 星幣！`,
+        en: `🃏 ${player.name} played [${cardDef.name.en}], drawing ${drawn.length} card(s) and gaining +4 coins!`,
+        ja: `🃏 ${player.name} が【${cardDef.name.ja}】で${drawn.length}枚ドロー＆+4コイン！`,
+      });
+      return true;
+    }
+    case 'snipe_bolt': {
+      const target = targetRival!;
+      const res = applyDamageToPlayer(target, 2, player);
+      if (res.ko) {
+        player.stats.duelsWon += 1;
+      }
+      pushLog(state, 'combat', {
+        'zh-TW': `🏹 ${player.name} 狙擊 ${target.name} 造成 2 點傷害${res.ko ? `並擊倒奪取 ${res.coinsTransferred} 幣！` : '！'}`,
+        en: `🏹 ${player.name} sniped ${target.name} for 2 damage${res.ko ? ` (KO! +${res.coinsTransferred} coins)` : '!'}`,
+        ja: `🏹 ${player.name} が ${target.name} を狙撃し2ダメージ${res.ko ? '・KO！' : '！'}`,
+      });
+      return true;
+    }
+    case 'emp_jam': {
+      const target = targetRival!;
+      const discarded = discardRandomCard(state, target);
+      target.movePenalty += 2;
+      pushLog(state, 'event', {
+        'zh-TW': `📡 ${player.name} 對 ${target.name} 施放【${cardDef.name['zh-TW']}】${discarded ? '棄掉 1 張牌且' : ''}下回合移動 -2！`,
+        en: `📡 ${player.name} hit ${target.name} with [${cardDef.name.en}]${discarded ? ' (discarded 1 card & -2 move)' : ' (-2 move)'}!`,
+        ja: `📡 ${player.name} が ${target.name} に【${cardDef.name.ja}】発動（次移動-2）！`,
+      });
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+export function applyAction(
+  inputState: GameState,
+  playerId: string,
+  action: ClientAction
+): GameState {
+  const state = cloneState(inputState);
+  if (state.phase === 'game_over') return state;
+
+  const activePlayer = getActivePlayer(state);
+
+  switch (action.type) {
+    case 'roll_recovery': {
+      if (state.phase !== 'recovery_roll' || activePlayer.id !== playerId || !activePlayer.isKo) {
+        return state;
+      }
+      state.actionSeq += 1;
+      const roll = rollDie(state, 6);
+      state.lastDiceRoll = {
+        seq: state.actionSeq,
+        rollerId: activePlayer.id,
+        purpose: 'recovery',
+        dice: [roll],
+        total: roll,
+      };
+      activePlayer.koTurnsSpent += 1;
+
+      if (roll >= activePlayer.koRecoveryTarget || activePlayer.koTurnsSpent >= 2) {
+        activePlayer.isKo = false;
+        activePlayer.hp = Math.max(1, Math.ceil(activePlayer.maxHp * 0.7));
+        activePlayer.koRecoveryTarget = 4;
+        activePlayer.koTurnsSpent = 0;
+        pushLog(state, 'info', {
+          'zh-TW': `💫 ${activePlayer.name} 復甦判定骰出 ${roll}，滿血七成復活（HP ${activePlayer.hp}）！`,
+          en: `💫 ${activePlayer.name} rolled ${roll} and revived with ${activePlayer.hp} HP!`,
+          ja: `💫 ${activePlayer.name} が復活ダイス${roll}で復帰（HP ${activePlayer.hp}）！`,
+        });
+      } else {
+        activePlayer.koRecoveryTarget = Math.max(3, activePlayer.koRecoveryTarget - 1);
+        pushLog(state, 'info', {
+          'zh-TW': `💤 ${activePlayer.name} 復甦判定骰出 ${roll}（未達門檻），下回合門檻降至 ${activePlayer.koRecoveryTarget}+！`,
+          en: `💤 ${activePlayer.name} rolled ${roll} (failed recovery; next threshold ${activePlayer.koRecoveryTarget}+).`,
+          ja: `💤 ${activePlayer.name} の復活判定は${roll}で失敗（次回目標 ${activePlayer.koRecoveryTarget}+）。`,
+        });
+      }
+      advanceToNextTurn(state);
+      return state;
+    }
+
+    case 'use_skill': {
+      if (activePlayer.id !== playerId) return state;
+      if (handleUseSkill(state, activePlayer, action)) {
+        state.actionSeq += 1;
+      }
+      return state;
+    }
+
+    case 'play_card': {
+      if (activePlayer.id !== playerId) return state;
+      if (handlePlayCard(state, activePlayer, action)) {
+        state.actionSeq += 1;
+      }
+      return state;
+    }
+
+    case 'cancel_target': {
+      if (state.phase !== 'choose_target' || activePlayer.id !== playerId) return state;
+      state.actionSeq += 1;
+      state.pendingTarget = null;
+      state.phase = 'turn_start';
+      return state;
+    }
+
+    case 'roll_move': {
+      if (state.phase !== 'turn_start' || activePlayer.id !== playerId || activePlayer.isKo) {
+        return state;
+      }
+      state.actionSeq += 1;
+      let dice: number[];
+      if (activePlayer.fixedMoveValue !== null) {
+        dice = [activePlayer.fixedMoveValue];
+        activePlayer.fixedMoveValue = null;
+      } else {
+        const diceCount = 1 + activePlayer.extraRollDice;
+        activePlayer.extraRollDice = 0;
+        dice = [];
+        for (let i = 0; i < diceCount; i++) {
+          dice.push(rollDie(state, 6));
+        }
+      }
+      const rawTotal = dice.reduce((sum, d) => sum + d, 0);
+      const steps = Math.max(1, rawTotal - activePlayer.movePenalty);
+      activePlayer.movePenalty = 0;
+
+      state.lastDiceRoll = {
+        seq: state.actionSeq,
+        rollerId: activePlayer.id,
+        purpose: 'move',
+        dice,
+        total: steps,
+      };
+      state.stepsRemaining = steps;
+      state.lastMovePath = [activePlayer.tileId];
+      state.phase = 'moving';
+      return state;
+    }
+
+    case 'step_move': {
+      if (state.phase !== 'moving' || activePlayer.id !== playerId) return state;
+      state.actionSeq += 1;
+      if (state.stepsRemaining <= 0) {
+        resolveLandingTile(state, activePlayer);
+        return state;
+      }
+      const curTile = getTileById(activePlayer.tileId);
+      if (curTile.next.length >= 2) {
+        state.phase = 'choose_branch';
+        state.pendingBranch = {
+          playerId: activePlayer.id,
+          fromTileId: curTile.id,
+          options: [...curTile.next],
+          stepsRemaining: state.stepsRemaining,
+        };
+        return state;
+      }
+      enterTileStep(state, activePlayer, curTile.next[0]);
+      return state;
+    }
+
+    case 'choose_branch': {
+      if (
+        state.phase !== 'choose_branch' ||
+        !state.pendingBranch ||
+        activePlayer.id !== playerId
+      ) {
+        return state;
+      }
+      if (!state.pendingBranch.options.includes(action.nextTileId)) {
+        return state;
+      }
+      state.actionSeq += 1;
+      state.pendingBranch = null;
+      state.phase = 'moving';
+      enterTileStep(state, activePlayer, action.nextTileId);
+      return state;
+    }
+
+    case 'respond_levelup': {
+      if (
+        state.phase !== 'prompt_levelup' ||
+        !state.pendingLevelUp ||
+        activePlayer.id !== playerId
+      ) {
+        return state;
+      }
+      state.actionSeq += 1;
+      const prompt = state.pendingLevelUp;
+      state.pendingLevelUp = null;
+
+      if (action.accept && activePlayer.coins >= prompt.cost && activePlayer.level < 3) {
+        activePlayer.coins -= prompt.cost;
+        activePlayer.level += 1;
+        activePlayer.levelUpDiscountPct = 0;
+        pushLog(state, 'coin', {
+          'zh-TW': `⭐ ${activePlayer.name} 消耗 ${prompt.cost} 星幣升星成功，晉升至 Lv.${activePlayer.level}！`,
+          en: `⭐ ${activePlayer.name} spent ${prompt.cost} coins to reach Lv.${activePlayer.level}!`,
+          ja: `⭐ ${activePlayer.name} が${prompt.cost}コインで Lv.${activePlayer.level} にレベルアップ！`,
+        });
+        if (activePlayer.level >= 3) {
+          finishGame(state, activePlayer.id);
+          return state;
+        }
+      }
+
+      // If triggered before roll_move (via star_warp), return to turn_start so player still rolls!
+      if (state.lastMovePath.length === 0) {
+        state.phase = 'turn_start';
+        return state;
+      }
+      checkPostHomeTriggers(state, activePlayer);
+      return state;
+    }
+
+    case 'respond_duel': {
+      if (
+        state.phase !== 'prompt_duel' ||
+        !state.pendingDuel ||
+        activePlayer.id !== playerId
+      ) {
+        return state;
+      }
+      state.actionSeq += 1;
+      const prompt = state.pendingDuel;
+      state.pendingDuel = null;
+      if (action.accept) {
+        const defender = getPlayer(state, prompt.defenderId);
+        if (defender && !defender.isKo) {
+          pushLog(state, 'combat', {
+            'zh-TW': `⚔️ ${activePlayer.name} 向 ${defender.name} 發起星穹決鬥！`,
+            en: `⚔️ ${activePlayer.name} challenged ${defender.name} to a Dice Duel!`,
+            ja: `⚔️ ${activePlayer.name} が ${defender.name} にダイス決闘を挑んだ！`,
+          });
+          startPlayerCombat(state, activePlayer, defender.id, false);
+          return state;
+        }
+      }
+      checkPostDuelTriggers(state, activePlayer);
+      return state;
+    }
+
+    case 'shop_buy': {
+      if (
+        state.phase !== 'choose_shop' ||
+        !state.pendingShop ||
+        activePlayer.id !== playerId
+      ) {
+        return state;
+      }
+      const offer = state.pendingShop.items.find((i) => i.cardId === action.cardId);
+      if (
+        !offer ||
+        activePlayer.coins < offer.price ||
+        activePlayer.hand.length >= getMaxHandSize(activePlayer)
+      ) {
+        return state;
+      }
+      state.actionSeq += 1;
+      activePlayer.coins -= offer.price;
+      activePlayer.hand.push(offer.cardId);
+      const cardDef = getCardDef(offer.cardId);
+      pushLog(state, 'coin', {
+        'zh-TW': `🛍️ ${activePlayer.name} 花費 ${offer.price} 星幣購入【${cardDef.name['zh-TW']}】！`,
+        en: `🛍️ ${activePlayer.name} bought [${cardDef.name.en}] for ${offer.price} coins!`,
+        ja: `🛍️ ${activePlayer.name} が${offer.price}コインで【${cardDef.name.ja}】を購入！`,
+      });
+      state.pendingShop = null;
+      advanceToNextTurn(state);
+      return state;
+    }
+
+    case 'shop_close': {
+      if (state.phase !== 'choose_shop' || activePlayer.id !== playerId) return state;
+      state.actionSeq += 1;
+      state.pendingShop = null;
+      advanceToNextTurn(state);
+      return state;
+    }
+
+    case 'combat_attacker_roll': {
+      if (state.phase !== 'combat' || !state.activeCombat) return state;
+      const combat = state.activeCombat;
+      if (
+        combat.step !== 'attacker_card' ||
+        combat.attackerIsMob ||
+        combat.attackerId !== playerId
+      ) {
+        return state;
+      }
+      const attacker = getPlayer(state, combat.attackerId);
+      if (!attacker) return state;
+
+      let cardBonus = 0;
+      if (action.cardId && COMBAT_ATK_CARD_IDS.includes(action.cardId)) {
+        if (removeCardFromHand(attacker, action.cardId)) {
+          combat.attackerCard = action.cardId;
+          attacker.stats.cardsPlayed += 1;
+          cardBonus = action.cardId === 'atk_boost_3' ? 3 : 2;
+        }
+      }
+
+      const atkChar = getCharacterDef(attacker.characterId);
+      state.actionSeq += 1;
+      const baseDice = rollDie(state, 6);
+      let skillBonus = attacker.tempAtkBonus;
+
+      const defenderPlayer = combat.defenderIsMob
+        ? undefined
+        : getPlayer(state, combat.defenderId);
+
+      // ChatGPT Passive: +1 ATK when attacking a player with more coins
+      if (
+        attacker.characterId === 'chatgpt' &&
+        defenderPlayer &&
+        defenderPlayer.coins > attacker.coins
+      ) {
+        skillBonus += 1;
+      }
+
+      // Grok Passive: natural 6 grants +2 total & steals 4 coins!
+      if (attacker.characterId === 'grok' && baseDice === 6) {
+        skillBonus += 2;
+        combat.coinsTransferred += applyGrokNat6Bonus(attacker, defenderPlayer);
+      }
+
+      const total = Math.max(1, baseDice + atkChar.atk + cardBonus + skillBonus);
+      combat.attackRoll = {
+        baseDice,
+        statBonus: atkChar.atk,
+        cardBonus,
+        skillBonus,
+        total,
+        naturalSix: baseDice === 6,
+      };
+      state.lastDiceRoll = {
+        seq: state.actionSeq,
+        rollerId: attacker.id,
+        purpose: 'combat_atk',
+        dice: [baseDice],
+        total,
+      };
+
+      if (combat.defenderIsMob) {
+        const mob = getMob(state, combat.defenderId);
+        if (mob) {
+          resolveCombatAgainstMob(state, combat, attacker, mob);
+        } else {
+          combat.step = 'resolved';
+        }
+      } else {
+        combat.step = 'defender_choice';
+      }
+      return state;
+    }
+
+    case 'combat_defender_respond': {
+      if (state.phase !== 'combat' || !state.activeCombat) return state;
+      const combat = state.activeCombat;
+      if (
+        combat.step !== 'defender_choice' ||
+        combat.defenderIsMob ||
+        combat.defenderId !== playerId ||
+        !combat.attackRoll
+      ) {
+        return state;
+      }
+      const defender = getPlayer(state, combat.defenderId);
+      if (!defender) return state;
+
+      const attackerPlayer = combat.attackerIsMob
+        ? undefined
+        : getPlayer(state, combat.attackerId);
+      const attackerMob = combat.attackerIsMob
+        ? getMob(state, combat.attackerId)
+        : undefined;
+      const attackerName = attackerPlayer
+        ? attackerPlayer.name
+        : attackerMob?.name['zh-TW'] ?? 'Boss';
+      const attackerNameEn = attackerPlayer
+        ? attackerPlayer.name
+        : attackerMob?.name.en ?? 'Boss';
+      const attackerNameJa = attackerPlayer
+        ? attackerPlayer.name
+        : attackerMob?.name.ja ?? 'ボス';
+
+      // Option 1: Smoke Escape
+      if (action.action === 'escape') {
+        if (!removeCardFromHand(defender, 'smoke_escape')) {
+          return state;
+        }
+        state.actionSeq += 1;
+        combat.defenderAction = 'escape';
+        combat.defenderCard = 'smoke_escape';
+        defender.stats.cardsPlayed += 1;
+        combat.escaped = true;
+        combat.damageToDefender = 0;
+        combat.damageToAttacker = 0;
+        combat.step = 'resolved';
+        combat.summary = {
+          'zh-TW': `💨 ${defender.name} 使用【煙霧脫逃】全身而退！`,
+          en: `💨 ${defender.name} used [Smoke Escape] and slipped away unharmed!`,
+          ja: `💨 ${defender.name} が【煙幕エスケープ】で無傷離脱！`,
+        };
+        pushLog(state, 'combat', combat.summary);
+        return state;
+      }
+
+      const defChar = getCharacterDef(defender.characterId);
+      state.actionSeq += 1;
+
+      if (action.action === 'evade') {
+        combat.defenderAction = 'evade';
+        const baseDice = rollDie(state, 6);
+        let skillBonus = 0;
+        if (defender.characterId === 'grok' && baseDice === 6) {
+          skillBonus += 2;
+          combat.coinsTransferred += applyGrokNat6Bonus(defender, attackerPlayer);
+        }
+        const evaTotal = baseDice + defChar.eva + skillBonus;
+        combat.defenseRoll = {
+          baseDice,
+          statBonus: defChar.eva,
+          cardBonus: 0,
+          skillBonus,
+          total: evaTotal,
+          naturalSix: baseDice === 6,
+        };
+        state.lastDiceRoll = {
+          seq: state.actionSeq,
+          rollerId: defender.id,
+          purpose: 'combat_eva',
+          dice: [baseDice],
+          total: evaTotal,
+        };
+        combat.damageToDefender =
+          evaTotal > combat.attackRoll.total ? 0 : combat.attackRoll.total;
+      } else {
+        // Defend
+        combat.defenderAction = 'defend';
+        let cardBonus = 0;
+        if (
+          action.cardId &&
+          (action.cardId === 'def_boost_2' ||
+            action.cardId === 'def_boost_3' ||
+            action.cardId === 'counter_surge')
+        ) {
+          if (removeCardFromHand(defender, action.cardId)) {
+            combat.defenderCard = action.cardId;
+            defender.stats.cardsPlayed += 1;
+            if (action.cardId === 'def_boost_2') cardBonus = 2;
+            if (action.cardId === 'def_boost_3') cardBonus = 3;
+          }
+        }
+        const baseDice = rollDie(state, 6);
+        let skillBonus = 0;
+        if (defender.characterId === 'grok' && baseDice === 6) {
+          skillBonus += 2;
+          combat.coinsTransferred += applyGrokNat6Bonus(defender, attackerPlayer);
+        }
+        const defTotal = baseDice + defChar.def + cardBonus + skillBonus;
+        combat.defenseRoll = {
+          baseDice,
+          statBonus: defChar.def,
+          cardBonus,
+          skillBonus,
+          total: defTotal,
+          naturalSix: baseDice === 6,
+        };
+        state.lastDiceRoll = {
+          seq: state.actionSeq,
+          rollerId: defender.id,
+          purpose: 'combat_def',
+          dice: [baseDice],
+          total: defTotal,
+        };
+        combat.damageToDefender = Math.max(1, combat.attackRoll.total - defTotal);
+      }
+
+      // Apply damage to defender
+      const defRes = applyDamageToPlayer(
+        defender,
+        combat.damageToDefender,
+        attackerPlayer
+      );
+      if (defRes.ko) {
+        combat.koVictimId = defender.id;
+        combat.coinsTransferred += defRes.coinsTransferred;
+        if (attackerPlayer) {
+          attackerPlayer.stats.duelsWon += 1;
+        }
+        combat.step = 'resolved';
+        combat.summary = {
+          'zh-TW': `💥 ${attackerName} 擊倒了 ${defender.name}（-${combat.damageToDefender} HP），奪取 ${defRes.coinsTransferred} 星幣！`,
+          en: `💥 ${attackerNameEn} KO’d ${defender.name} (-${combat.damageToDefender} HP), taking ${defRes.coinsTransferred} coins!`,
+          ja: `💥 ${attackerNameJa} が ${defender.name} をKO（-${combat.damageToDefender} HP）、${defRes.coinsTransferred}コイン奪取！`,
+        };
+        pushLog(state, attackerMob?.isBoss ? 'boss' : 'combat', combat.summary);
+        return state;
+      }
+
+      // Defender survived -> Counter-Attack!
+      const counterAtkDice = rollDie(state, 6);
+      const counterCardBonus = combat.defenderCard === 'counter_surge' ? 3 : 0;
+      let counterSkillBonus = 0;
+      if (defender.characterId === 'grok' && counterAtkDice === 6) {
+        counterSkillBonus += 2;
+        combat.coinsTransferred += applyGrokNat6Bonus(defender, attackerPlayer);
+      }
+      const counterAtkTotal = Math.max(
+        1,
+        counterAtkDice + defChar.atk + counterCardBonus + counterSkillBonus
+      );
+      combat.counterAttackRoll = {
+        baseDice: counterAtkDice,
+        statBonus: defChar.atk,
+        cardBonus: counterCardBonus,
+        skillBonus: counterSkillBonus,
+        total: counterAtkTotal,
+        naturalSix: counterAtkDice === 6,
+      };
+
+      const counterDefDice = rollDie(state, 6);
+      let attackerDefStat = attackerMob ? attackerMob.def : 0;
+      let attackerCounterSkill = 0;
+      if (attackerPlayer) {
+        attackerDefStat = getCharacterDef(attackerPlayer.characterId).def;
+        if (attackerPlayer.characterId === 'grok' && counterDefDice === 6) {
+          attackerCounterSkill += 2;
+          combat.coinsTransferred += applyGrokNat6Bonus(attackerPlayer, defender);
+        }
+      }
+      const counterDefTotal = counterDefDice + attackerDefStat + attackerCounterSkill;
+      combat.counterDefenseRoll = {
+        baseDice: counterDefDice,
+        statBonus: attackerDefStat,
+        cardBonus: 0,
+        skillBonus: attackerCounterSkill,
+        total: counterDefTotal,
+        naturalSix: counterDefDice === 6,
+      };
+
+      const counterDmg = Math.max(1, counterAtkTotal - counterDefTotal);
+      combat.damageToAttacker = counterDmg;
+
+      if (attackerPlayer) {
+        const atkRes = applyDamageToPlayer(attackerPlayer, counterDmg, defender);
+        if (atkRes.ko) {
+          combat.koVictimId = attackerPlayer.id;
+          combat.coinsTransferred += atkRes.coinsTransferred;
+          defender.stats.duelsWon += 1;
+          combat.summary = {
+            'zh-TW': `⚡ ${defender.name} 精彩反殺 ${attackerPlayer.name}（反擊 ${counterDmg} 傷），反奪 ${atkRes.coinsTransferred} 星幣！`,
+            en: `⚡ ${defender.name} counter-KO’d ${attackerPlayer.name} (${counterDmg} dmg) and seized ${atkRes.coinsTransferred} coins!`,
+            ja: `⚡ ${defender.name} が逆襲KO（${counterDmg}ダメージ）で${atkRes.coinsTransferred}コイン獲得！`,
+          };
+        } else {
+          combat.summary = {
+            'zh-TW': `⚔️ 決鬥交鋒：${defender.name} 受傷 ${combat.damageToDefender}，反擊 ${attackerPlayer.name} ${counterDmg} 傷！`,
+            en: `⚔️ Clash settled: ${defender.name} took ${combat.damageToDefender} dmg, countered ${attackerPlayer.name} for ${counterDmg} dmg!`,
+            ja: `⚔️ 決闘決着：${defender.name} -${combat.damageToDefender} HP、反撃で -${counterDmg} HP！`,
+          };
+        }
+      } else if (attackerMob) {
+        attackerMob.hp = Math.max(0, attackerMob.hp - counterDmg);
+        if (attackerMob.isBoss) {
+          defender.stats.bossHits += 1;
+        }
+        if (attackerMob.hp === 0) {
+          combat.koVictimId = attackerMob.id;
+          defender.coins += attackerMob.rewardCoins;
+          defender.stats.coinsEarned += attackerMob.rewardCoins;
+          defender.stats.duelsWon += 1;
+          const drawn = drawCards(state, defender, attackerMob.rewardCards);
+          combat.coinsTransferred += attackerMob.rewardCoins;
+          combat.cardsRewarded = drawn.length;
+          state.mobs = state.mobs.filter((m) => m.id !== attackerMob.id);
+          combat.summary = {
+            'zh-TW': `🏆 ${defender.name} 反擊擊敗【${attackerMob.name['zh-TW']}】，獲得 +${attackerMob.rewardCoins} 星幣與 ${drawn.length} 張牌！`,
+            en: `🏆 ${defender.name} ${attackerMob.isBoss ? BOSS_DEFEAT_MARKER_EN : `defeated ${attackerMob.name.en}`} on counter, winning +${attackerMob.rewardCoins} coins & ${drawn.length} card(s)!`,
+            ja: `🏆 ${defender.name} が反撃で【${attackerMob.name.ja}】を撃破！+${attackerMob.rewardCoins}コイン！`,
+          };
+        } else {
+          combat.summary = {
+            'zh-TW': `🔥 ${defender.name} 頂住 ${attackerName} 突襲（-${combat.damageToDefender} HP）並反擊 ${counterDmg} 傷！`,
+            en: `🔥 ${defender.name} survived ${attackerNameEn} (-${combat.damageToDefender} HP) and countered for ${counterDmg} dmg!`,
+            ja: `🔥 ${defender.name} が${attackerNameJa}の襲撃を耐え（-${combat.damageToDefender} HP）、${counterDmg}反撃！`,
+          };
+        }
+      }
+
+      combat.step = 'resolved';
+      pushLog(state, attackerMob?.isBoss ? 'boss' : 'combat', combat.summary);
+      return state;
+    }
+
+    case 'combat_acknowledge': {
+      if (state.phase !== 'combat' || !state.activeCombat) return state;
+      const combat = state.activeCombat;
+      if (combat.step !== 'resolved') return state;
+
+      const actor = getActorPlayerIdForPhase(state);
+      const allowedAck =
+        playerId === actor ||
+        playerId === activePlayer.id ||
+        playerId === combat.attackerId ||
+        playerId === combat.defenderId;
+      if (!allowedAck) return state;
+
+      state.actionSeq += 1;
+      const wasBossAmbush = combat.attackerIsMob;
+      state.activeCombat = null;
+
+      if (wasBossAmbush) {
+        // Round-end Boss Ambush already transitioned activePlayerIndex for the new turn
+        state.phase = activePlayer.isKo ? 'recovery_roll' : 'turn_start';
+        return state;
+      }
+
+      if (!activePlayer.isKo && state.stepsRemaining > 0) {
+        state.phase = 'moving';
+        return state;
+      }
+
+      advanceToNextTurn(state);
+      return state;
+    }
+
+    default:
+      return state;
+  }
+}
