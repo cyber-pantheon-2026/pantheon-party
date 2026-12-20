@@ -5,13 +5,15 @@ import { UI_STRINGS } from '../i18n/translations';
 import {
   BoardScene3D,
   type ForkScreenPosition,
+  type GraphicsQuality,
+  type ScenePerfMetrics,
 } from '../three/BoardScene3D';
 
 export interface GameBoard3DProps {
   state: GameState;
   locale: Locale;
   humanPlayerId: string;
-  quality: 'high' | 'medium';
+  quality: GraphicsQuality;
   speed: 1 | 2;
   recenterSeq: number;
   v2ArtRevision?: number;
@@ -26,6 +28,7 @@ export interface GameBoard3DProps {
         seatIndex: number,
         expr: 'normal' | 'angry' | 'defeated' | 'happy'
       ) => void;
+      getPerfMetrics?: () => ScenePerfMetrics;
     } | null
   ) => void;
 }

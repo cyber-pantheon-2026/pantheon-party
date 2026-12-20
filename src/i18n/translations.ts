@@ -53,8 +53,9 @@ export interface UiStrings {
   bossActiveBanner: string;
   bossHunting: string;
   speedLabel: string;
-  qualityHigh: string;
-  qualityMed: string;
+  qualityFast: string;
+  qualityBalanced: string;
+  qualityUltra: string;
   recenterBtn: string;
   backToLobby: string;
   confirmBackLobby: string;
@@ -237,8 +238,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     bossActiveBanner: '⚠ 黑皮衣老黃已現身棋盤！',
     bossHunting: '追殺目標：{name}',
     speedLabel: '倍速',
-    qualityHigh: '3D: HIGH',
-    qualityMed: '3D: MED',
+    qualityFast: '3D: 60 FPS 順暢',
+    qualityBalanced: '3D: 標準',
+    qualityUltra: '3D: 極致',
     recenterBtn: '置中 (Space)',
     backToLobby: '大廳',
     confirmBackLobby: '確定要離開目前對局並返回大廳嗎？',
@@ -422,8 +424,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     bossActiveBanner: '⚠ BOSS JENSEN IS ON THE BOARD!',
     bossHunting: 'Hunting: {name}',
     speedLabel: 'Speed',
-    qualityHigh: '3D: HIGH',
-    qualityMed: '3D: MED',
+    qualityFast: '3D: 60 FPS',
+    qualityBalanced: '3D: Balanced',
+    qualityUltra: '3D: Ultra',
     recenterBtn: 'Recenter (Space)',
     backToLobby: 'Lobby',
     confirmBackLobby: 'Leave the current match and return to lobby?',
@@ -607,8 +610,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     bossActiveBanner: '⚠ ボス「革ジャン老黄」降臨中！',
     bossHunting: '標的：{name}',
     speedLabel: '速度',
-    qualityHigh: '3D: HIGH',
-    qualityMed: '3D: MED',
+    qualityFast: '3D: 60 FPS 軽量',
+    qualityBalanced: '3D: 標準',
+    qualityUltra: '3D: 最高',
     recenterBtn: '中央復帰 (Space)',
     backToLobby: 'ロビー',
     confirmBackLobby: '現在の対局を終了してロビーに戻りますか？',

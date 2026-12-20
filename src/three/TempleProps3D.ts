@@ -13,6 +13,50 @@
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeStaticWorldByPBR } from './mergeStatic';
+
+const sharedStdMatCache = new Map<string, THREE.MeshStandardMaterial>();
+let cachedWarmGlowTex: THREE.CanvasTexture | null = null;
+
+function getSharedStandardMat(params: {
+  color: number;
+  roughness: number;
+  metalness: number;
+  emissive?: number;
+  emissiveIntensity?: number;
+}): THREE.MeshStandardMaterial {
+  const key = `${params.color}:${params.roughness}:${params.metalness}:${params.emissive ?? 0}:${params.emissiveIntensity ?? 0}`;
+  let mat = sharedStdMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      color: params.color,
+      roughness: params.roughness,
+      metalness: params.metalness,
+      emissive: params.emissive ?? 0x000000,
+      emissiveIntensity: params.emissiveIntensity ?? 0,
+    });
+    sharedStdMatCache.set(key, mat);
+  }
+  return mat;
+}
+
+export function getWarmLanternGlowTex(): THREE.CanvasTexture {
+  if (cachedWarmGlowTex) return cachedWarmGlowTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255, 224, 150, 0.95)');
+  grad.addColorStop(0.35, 'rgba(255, 184, 77, 0.45)');
+  grad.addColorStop(0.75, 'rgba(255, 140, 40, 0.12)');
+  grad.addColorStop(1, 'rgba(255, 140, 40, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  cachedWarmGlowTex = new THREE.CanvasTexture(c);
+  cachedWarmGlowTex.colorSpace = THREE.SRGBColorSpace;
+  return cachedWarmGlowTex;
+}
 
 export interface AnimatedArmillaryHandle {
   group: THREE.Group;
@@ -21,6 +65,8 @@ export interface AnimatedArmillaryHandle {
 
 export interface TempleLanternHandle {
   group: THREE.Group;
+  staticGroup: THREE.Group;
+  dynamicGroup: THREE.Group;
   glassMat: THREE.MeshStandardMaterial;
   pointLight?: THREE.PointLight;
   baseEmissiveIntensity: number;
@@ -29,12 +75,16 @@ export interface TempleLanternHandle {
 
 export interface TempleBillboardHandle {
   group: THREE.Group;
+  staticGroup: THREE.Group;
+  dynamicGroup: THREE.Group;
   texture: THREE.CanvasTexture;
   starFinial: THREE.Mesh;
 }
 
 export interface WarpChaliceHandle {
   group: THREE.Group;
+  staticGroup: THREE.Group;
+  dynamicGroup: THREE.Group;
   lightCone: THREE.Mesh;
   energyPoolMat: THREE.MeshStandardMaterial;
   swirlRing: THREE.Mesh;
@@ -77,14 +127,14 @@ function createBeveledStarGeometry(
     bevelEnabled: true,
     bevelThickness: bevel,
     bevelSize: bevel,
-    bevelSegments: 3,
+    bevelSegments: 1,
   });
   geo.center();
   return geo;
 }
 
 function makeAntiqueBrassMaterial(roughness = 0.21): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+  return getSharedStandardMat({
     color: 0xe9be59,
     roughness,
     metalness: 0.85,
@@ -93,22 +143,18 @@ function makeAntiqueBrassMaterial(roughness = 0.21): THREE.MeshStandardMaterial 
 
 function makeTempleMarbleMaterial(
   palette: 'ivory' | 'midnight' = 'ivory'
-): THREE.MeshPhysicalMaterial {
+): THREE.MeshStandardMaterial {
   if (palette === 'midnight') {
-    return new THREE.MeshPhysicalMaterial({
+    return getSharedStandardMat({
       color: 0x322663,
-      roughness: 0.28,
-      metalness: 0.12,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.22,
+      roughness: 0.24,
+      metalness: 0.14,
     });
   }
-  return new THREE.MeshPhysicalMaterial({
+  return getSharedStandardMat({
     color: 0xeae5f7,
-    roughness: 0.26,
-    metalness: 0.06,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.2,
+    roughness: 0.22,
+    metalness: 0.08,
   });
 }
 
@@ -137,7 +183,7 @@ export function createTempleColumn(
   // Stepped rounded plinth at base (RoundedBoxGeometry, NO raw BoxGeometry)
   const plinthLowerH = height * 0.085;
   const plinthLower = new THREE.Mesh(
-    new RoundedBoxGeometry(radius * 3.1, plinthLowerH, radius * 3.1, 4, radius * 0.14),
+    new RoundedBoxGeometry(radius * 3.1, plinthLowerH, radius * 3.1, 2, radius * 0.14),
     plinthMat
   );
   plinthLower.position.y = plinthLowerH * 0.5;
@@ -145,7 +191,7 @@ export function createTempleColumn(
 
   const plinthUpperH = height * 0.06;
   const plinthUpper = new THREE.Mesh(
-    new RoundedBoxGeometry(radius * 2.55, plinthUpperH, radius * 2.55, 4, radius * 0.12),
+    new RoundedBoxGeometry(radius * 2.55, plinthUpperH, radius * 2.55, 2, radius * 0.12),
     marbleMat
   );
   plinthUpper.position.y = plinthLowerH + plinthUpperH * 0.5 - 0.01;
@@ -171,14 +217,14 @@ export function createTempleColumn(
     new THREE.Vector2(radius * 1.22, shaftH),
   ];
 
-  const shaftMesh = new THREE.Mesh(new THREE.LatheGeometry(lathePts, 32), marbleMat);
+  const shaftMesh = new THREE.Mesh(new THREE.LatheGeometry(lathePts, 20), marbleMat);
   shaftMesh.position.y = shaftStartY;
   group.add(shaftMesh);
 
   // Subtle vertical fluted reeds around shaft for tactile light-catching ridges
   const fluteCount = 10;
   const fluteLen = shaftH * 0.72;
-  const fluteGeo = new THREE.CapsuleGeometry(radius * 0.095, fluteLen, 6, 10);
+  const fluteGeo = new THREE.CapsuleGeometry(radius * 0.095, fluteLen, 3, 6);
   const fluteCenterY = shaftStartY + shaftH * 0.5;
   for (let i = 0; i < fluteCount; i++) {
     const a = (i / fluteCount) * Math.PI * 2;
@@ -199,7 +245,7 @@ export function createTempleColumn(
   ];
   for (const c of collarSpecs) {
     const collar = new THREE.Mesh(
-      new THREE.TorusGeometry(radius * c.rMul, c.tube, 12, 28),
+      new THREE.TorusGeometry(radius * c.rMul, c.tube, 7, 18),
       brassMat
     );
     collar.rotation.x = Math.PI / 2;
@@ -211,13 +257,13 @@ export function createTempleColumn(
   const abacusH = height * 0.075;
   const abacusY = shaftStartY + shaftH + abacusH * 0.45;
   const abacus = new THREE.Mesh(
-    new RoundedBoxGeometry(radius * 2.7, abacusH, radius * 2.7, 4, radius * 0.13),
+    new RoundedBoxGeometry(radius * 2.7, abacusH, radius * 2.7, 2, radius * 0.13),
     marbleMat
   );
   abacus.position.y = abacusY;
   group.add(abacus);
 
-  const voluteGeo = new THREE.TorusGeometry(radius * 0.32, radius * 0.11, 10, 20);
+  const voluteGeo = new THREE.TorusGeometry(radius * 0.32, radius * 0.11, 6, 12);
   const voluteY = abacusY - abacusH * 0.48;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
@@ -234,7 +280,7 @@ export function createTempleColumn(
       radius * 2.1,
       abacusH * 0.45,
       radius * 2.1,
-      3,
+      2,
       radius * 0.08
     ),
     brassMat
@@ -262,89 +308,89 @@ export function createArmillaryMonument(
   group.scale.setScalar(scale);
 
   const brassMat = makeAntiqueBrassMaterial(0.17);
-  const roseGoldMat = new THREE.MeshStandardMaterial({
+  const roseGoldMat = getSharedStandardMat({
     color: 0xf4b678,
     roughness: 0.2,
     metalness: 0.86,
   });
-  const pearlStudMat = new THREE.MeshPhysicalMaterial({
+  const pearlStudMat = getSharedStandardMat({
     color: 0xf8f5ff,
-    roughness: 0.18,
-    metalness: 0.15,
-    clearcoat: 0.7,
+    roughness: 0.16,
+    metalness: 0.18,
   });
 
-  // 3 Nested beveled antique-brass TorusGeometry rings with engraved bead studs
-  const outerRingGroup = new THREE.Group();
+  // 3 Nested beveled antique-brass TorusGeometry rings (merged per rotating ring -> 6 draw calls total!)
+  const outerRaw = new THREE.Group();
   const outerTorus = new THREE.Mesh(
-    new THREE.TorusGeometry(1.24, 0.058, 14, 56),
+    new THREE.TorusGeometry(1.24, 0.058, 12, 40),
     brassMat
   );
-  outerRingGroup.add(outerTorus);
+  outerRaw.add(outerTorus);
 
-  // Subtle decorative inner lip on outer meridian ring
   const outerLip = new THREE.Mesh(
-    new THREE.TorusGeometry(1.16, 0.022, 10, 48),
+    new THREE.TorusGeometry(1.16, 0.022, 8, 36),
     roseGoldMat
   );
-  outerRingGroup.add(outerLip);
+  outerRaw.add(outerLip);
 
-  const studGeo = new THREE.SphereGeometry(0.042, 10, 8);
+  const studGeo = new THREE.SphereGeometry(0.042, 8, 6);
   const outerStudCount = 16;
   for (let i = 0; i < outerStudCount; i++) {
     const a = (i / outerStudCount) * Math.PI * 2;
     const stud = new THREE.Mesh(studGeo, i % 4 === 0 ? pearlStudMat : brassMat);
     stud.position.set(Math.cos(a) * 1.24, Math.sin(a) * 1.24, 0);
-    outerRingGroup.add(stud);
+    outerRaw.add(stud);
   }
-  // 4 cardinal mini-star finials on the outer ring
   const miniStarGeo = createBeveledStarGeometry(0.14, 0.06, 0.04, 4, 0.015);
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
     const finial = new THREE.Mesh(miniStarGeo, brassMat);
     finial.position.set(Math.cos(a) * 1.38, Math.sin(a) * 1.38, 0);
     finial.rotation.z = a;
-    outerRingGroup.add(finial);
+    outerRaw.add(finial);
   }
+  const outerRingGroup = mergeStaticWorldByPBR(outerRaw);
   group.add(outerRingGroup);
 
   // Middle ecliptic ring
-  const midRingGroup = new THREE.Group();
+  const midRaw = new THREE.Group();
   const midTorus = new THREE.Mesh(
-    new THREE.TorusGeometry(0.96, 0.046, 12, 48),
+    new THREE.TorusGeometry(0.96, 0.046, 10, 36),
     roseGoldMat
   );
-  midRingGroup.add(midTorus);
+  midRaw.add(midTorus);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const stud = new THREE.Mesh(studGeo, pearlStudMat);
     stud.scale.setScalar(0.8);
     stud.position.set(Math.cos(a) * 0.96, Math.sin(a) * 0.96, 0);
-    midRingGroup.add(stud);
+    midRaw.add(stud);
   }
+  const midRingGroup = mergeStaticWorldByPBR(midRaw);
   midRingGroup.rotation.set(Math.PI / 3, 0.4, 0);
   group.add(midRingGroup);
 
   // Inner celestial ring
-  const innerRingGroup = new THREE.Group();
+  const innerRaw = new THREE.Group();
   const innerTorus = new THREE.Mesh(
-    new THREE.TorusGeometry(0.68, 0.036, 12, 40),
+    new THREE.TorusGeometry(0.68, 0.036, 10, 32),
     brassMat
   );
-  innerRingGroup.add(innerTorus);
+  innerRaw.add(innerTorus);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const stud = new THREE.Mesh(studGeo, brassMat);
     stud.scale.setScalar(0.72);
     stud.position.set(Math.cos(a) * 0.68, Math.sin(a) * 0.68, 0);
-    innerRingGroup.add(stud);
+    innerRaw.add(stud);
   }
+  const innerRingGroup = mergeStaticWorldByPBR(innerRaw);
   innerRingGroup.rotation.set(-Math.PI / 4, Math.PI / 5, 0.3);
   group.add(innerRingGroup);
 
   // Glowing golden-sapphire star core (genuine light source — localized emissive!)
   const coreGroup = new THREE.Group();
-  const starCoreMat = new THREE.MeshStandardMaterial({
+  const starCoreMat = getSharedStandardMat({
     color: 0xfff3b0,
     emissive: 0xffc857,
     emissiveIntensity: 1.55,
@@ -367,25 +413,23 @@ export function createArmillaryMonument(
   // Translucent sapphire halo shell encapsulating the star core
   const sapphireShell = new THREE.Mesh(
     new THREE.IcosahedronGeometry(0.38, 1),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x60a5fa,
       emissive: 0x2563eb,
       emissiveIntensity: 0.55,
-      roughness: 0.12,
-      metalness: 0.1,
+      roughness: 0.14,
+      metalness: 0.12,
       transparent: true,
       opacity: 0.42,
-      clearcoat: 1.0,
     })
   );
   sapphireShell.castShadow = false;
   coreGroup.add(sapphireShell);
   group.add(coreGroup);
 
-  // Brass rings cast dramatic delicate shadows onto the Sky-Plaza below!
-  enableShadows(outerRingGroup, true, true);
-  enableShadows(midRingGroup, true, true);
-  enableShadows(innerRingGroup, true, true);
+  enableShadows(outerRingGroup, false, false);
+  enableShadows(midRingGroup, false, false);
+  enableShadows(innerRingGroup, false, false);
   starCore.castShadow = false;
   starCoreCross.castShadow = false;
 
@@ -427,18 +471,18 @@ export function createTempleLantern(
   const scale = options.scale ?? 1.0;
   const withPointLight = options.withPointLight ?? false;
   const lightIntensity = options.lightIntensity ?? 4.6;
-  const lightDistance = options.lightDistance ?? 16.5;
 
   const group = new THREE.Group();
-  group.scale.setScalar(scale);
+  const staticGroup = new THREE.Group();
+  staticGroup.scale.setScalar(scale);
+  const dynamicGroup = new THREE.Group();
+  dynamicGroup.scale.setScalar(scale);
 
   const stoneMat = makeTempleMarbleMaterial('midnight');
-  const capMat = new THREE.MeshPhysicalMaterial({
+  const capMat = getSharedStandardMat({
     color: 0x2a1f58,
     roughness: 0.24,
     metalness: 0.18,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.2,
   });
   const brassMat = makeAntiqueBrassMaterial(0.2);
 
@@ -456,31 +500,31 @@ export function createTempleLantern(
     new THREE.Vector2(0.34, 1.46),
   ];
   const pedestal = new THREE.Mesh(
-    new THREE.LatheGeometry(pedestalPts, 28),
+    new THREE.LatheGeometry(pedestalPts, 18),
     stoneMat
   );
-  group.add(pedestal);
+  staticGroup.add(pedestal);
 
   // Brass collar accent rings on pedestal
   const lowerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.46, 0.04, 10, 28),
+    new THREE.TorusGeometry(0.46, 0.04, 6, 18),
     brassMat
   );
   lowerRing.rotation.x = Math.PI / 2;
   lowerRing.position.y = 0.28;
-  group.add(lowerRing);
+  staticGroup.add(lowerRing);
 
   const trayRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.45, 0.042, 10, 28),
+    new THREE.TorusGeometry(0.45, 0.042, 6, 18),
     brassMat
   );
   trayRing.rotation.x = Math.PI / 2;
   trayRing.position.y = 1.38;
-  group.add(trayRing);
+  staticGroup.add(trayRing);
 
-  // Warm glowing frosted-amber glass chamber (genuine light source!)
+  // Shared warm glowing frosted-amber glass chamber (merges across all 6 lanterns into 1 draw call!)
   const baseEmissiveIntensity = 1.42;
-  const glassMat = new THREE.MeshStandardMaterial({
+  const glassMat = getSharedStandardMat({
     color: 0xffe6a7,
     emissive: 0xffb84d,
     emissiveIntensity: baseEmissiveIntensity,
@@ -495,10 +539,10 @@ export function createTempleLantern(
     new THREE.Vector2(0.26, 2.18),
   ];
   const glassChamber = new THREE.Mesh(
-    new THREE.LatheGeometry(glassPts, 24),
+    new THREE.LatheGeometry(glassPts, 16),
     glassMat
   );
-  group.add(glassChamber);
+  staticGroup.add(glassChamber);
 
   // 4 delicate curved brass mullions framing the lantern chamber (TubeGeometry)
   for (let i = 0; i < 4; i++) {
@@ -511,10 +555,10 @@ export function createTempleLantern(
       new THREE.Vector3(c * 0.35, 2.16, s * 0.35),
     ]);
     const mullion = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 12, 0.028, 8, false),
+      new THREE.TubeGeometry(curve, 6, 0.028, 5, false),
       brassMat
     );
-    group.add(mullion);
+    staticGroup.add(mullion);
   }
 
   // Curved pagoda/temple dome cap (LatheGeometry flared eaves)
@@ -528,17 +572,17 @@ export function createTempleLantern(
     new THREE.Vector2(0.11, 2.74),
     new THREE.Vector2(0.0, 2.76),
   ];
-  const domeCap = new THREE.Mesh(new THREE.LatheGeometry(capPts, 28), capMat);
-  group.add(domeCap);
+  const domeCap = new THREE.Mesh(new THREE.LatheGeometry(capPts, 18), capMat);
+  staticGroup.add(domeCap);
 
   // Gilded brass eave rim + lotus finial spire
   const eaveRim = new THREE.Mesh(
-    new THREE.TorusGeometry(0.66, 0.036, 10, 28),
+    new THREE.TorusGeometry(0.66, 0.036, 6, 18),
     brassMat
   );
   eaveRim.rotation.x = Math.PI / 2;
   eaveRim.position.y = 2.19;
-  group.add(eaveRim);
+  staticGroup.add(eaveRim);
 
   const finialPts: THREE.Vector2[] = [
     new THREE.Vector2(0.12, 2.72),
@@ -547,25 +591,35 @@ export function createTempleLantern(
     new THREE.Vector2(0.04, 3.08),
     new THREE.Vector2(0.0, 3.18),
   ];
-  const finial = new THREE.Mesh(new THREE.LatheGeometry(finialPts, 16), brassMat);
-  group.add(finial);
+  const finial = new THREE.Mesh(new THREE.LatheGeometry(finialPts, 12), brassMat);
+  staticGroup.add(finial);
 
-  enableShadows(group, true, true);
-  // Glass core emits light rather than casting a harsh opaque shadow
+  enableShadows(staticGroup, true, true);
   glassChamber.castShadow = false;
 
-  let pointLight: THREE.PointLight | undefined;
-  if (withPointLight) {
-    pointLight = new THREE.PointLight(0xffbe6b, lightIntensity, lightDistance, 1.55);
-    pointLight.position.set(0, 1.82, 0);
-    pointLight.castShadow = false;
-    group.add(pointLight);
-  }
+  // Warm additive glow halo sprite (zero fragment-shader PointLight cost!)
+  const glowSprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: getWarmLanternGlowTex(),
+      color: 0xffc875,
+      transparent: true,
+      opacity: withPointLight ? 0.72 : 0.48,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  glowSprite.position.set(0, 1.82, 0);
+  glowSprite.scale.setScalar(withPointLight ? 2.4 : 1.75);
+  dynamicGroup.add(glowSprite);
+
+  group.add(staticGroup, dynamicGroup);
 
   return {
     group,
+    staticGroup,
+    dynamicGroup,
     glassMat,
-    pointLight,
+    pointLight: undefined,
     baseEmissiveIntensity,
     baseLightIntensity: lightIntensity,
   };
@@ -615,32 +669,27 @@ export function createRoundedGiftBox(
 
   const group = new THREE.Group();
 
-  const boxMat = new THREE.MeshPhysicalMaterial({
+  const boxMat = getSharedStandardMat({
     color: colors.box,
-    roughness: 0.3,
-    metalness: 0.05,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.24,
-  });
-  const lidMat = new THREE.MeshPhysicalMaterial({
-    color: colors.lid,
     roughness: 0.26,
-    metalness: 0.06,
-    clearcoat: 0.52,
-    clearcoatRoughness: 0.2,
+    metalness: 0.08,
   });
-  const ribbonMat = new THREE.MeshPhysicalMaterial({
+  const lidMat = getSharedStandardMat({
+    color: colors.lid,
+    roughness: 0.24,
+    metalness: 0.1,
+  });
+  const ribbonMat = getSharedStandardMat({
     color: colors.ribbon,
-    roughness: 0.22,
+    roughness: 0.2,
     metalness: colors.ribbonMetalness,
-    clearcoat: 0.35,
   });
 
   // Plush rounded base box
   const boxW = 1.12 * s;
   const boxH = 0.94 * s;
   const box = new THREE.Mesh(
-    new RoundedBoxGeometry(boxW, boxH, boxW, 4, 0.16 * s),
+    new RoundedBoxGeometry(boxW, boxH, boxW, 2, 0.16 * s),
     boxMat
   );
   box.position.y = boxH * 0.5;
@@ -651,7 +700,7 @@ export function createRoundedGiftBox(
   const lidH = 0.28 * s;
   const lidY = boxH + lidH * 0.32;
   const lid = new THREE.Mesh(
-    new RoundedBoxGeometry(lidW, lidH, lidW, 4, 0.11 * s),
+    new RoundedBoxGeometry(lidW, lidH, lidW, 2, 0.11 * s),
     lidMat
   );
   lid.position.y = lidY;
@@ -661,28 +710,28 @@ export function createRoundedGiftBox(
   const bandW = 0.24 * s;
   const bandLowerH = boxH + 0.02 * s;
   const bandLowerA = new THREE.Mesh(
-    new RoundedBoxGeometry(bandW, bandLowerH, boxW + 0.05 * s, 3, 0.04 * s),
+    new RoundedBoxGeometry(bandW, bandLowerH, boxW + 0.05 * s, 1, 0.04 * s),
     ribbonMat
   );
   bandLowerA.position.y = boxH * 0.5;
   group.add(bandLowerA);
 
   const bandLowerB = new THREE.Mesh(
-    new RoundedBoxGeometry(boxW + 0.05 * s, bandLowerH, bandW, 3, 0.04 * s),
+    new RoundedBoxGeometry(boxW + 0.05 * s, bandLowerH, bandW, 1, 0.04 * s),
     ribbonMat
   );
   bandLowerB.position.y = boxH * 0.5;
   group.add(bandLowerB);
 
   const bandLidA = new THREE.Mesh(
-    new RoundedBoxGeometry(bandW * 1.04, lidH + 0.04 * s, lidW + 0.05 * s, 3, 0.045 * s),
+    new RoundedBoxGeometry(bandW * 1.04, lidH + 0.04 * s, lidW + 0.05 * s, 1, 0.045 * s),
     ribbonMat
   );
   bandLidA.position.y = lidY;
   group.add(bandLidA);
 
   const bandLidB = new THREE.Mesh(
-    new RoundedBoxGeometry(lidW + 0.05 * s, lidH + 0.04 * s, bandW * 1.04, 3, 0.045 * s),
+    new RoundedBoxGeometry(lidW + 0.05 * s, lidH + 0.04 * s, bandW * 1.04, 1, 0.045 * s),
     ribbonMat
   );
   bandLidB.position.y = lidY;
@@ -690,7 +739,7 @@ export function createRoundedGiftBox(
 
   // Lush multi-loop 3D bow + central knot sphere + draped curved ribbon tails
   const bowTopY = lidY + lidH * 0.5 + 0.14 * s;
-  const loopGeo = new THREE.TorusGeometry(0.22 * s, 0.078 * s, 12, 24);
+  const loopGeo = new THREE.TorusGeometry(0.22 * s, 0.078 * s, 7, 16);
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
     const loop = new THREE.Mesh(loopGeo, ribbonMat);
@@ -701,7 +750,7 @@ export function createRoundedGiftBox(
   }
 
   const knot = new THREE.Mesh(
-    new THREE.SphereGeometry(0.13 * s, 14, 12),
+    new THREE.SphereGeometry(0.13 * s, 10, 8),
     ribbonMat
   );
   knot.position.y = bowTopY;
@@ -716,7 +765,7 @@ export function createRoundedGiftBox(
       new THREE.Vector3(sign * 0.44 * s, bowTopY - 0.13 * s, 0.28 * s),
     ]);
     const tail = new THREE.Mesh(
-      new THREE.TubeGeometry(tailCurve, 10, 0.042 * s, 8, false),
+      new THREE.TubeGeometry(tailCurve, 6, 0.042 * s, 5, false),
       ribbonMat
     );
     group.add(tail);
@@ -831,15 +880,16 @@ export function createTempleBillboard(
   const scale = options.scale ?? 1.0;
 
   const group = new THREE.Group();
-  group.scale.setScalar(scale);
+  const staticGroup = new THREE.Group();
+  staticGroup.scale.setScalar(scale);
+  const dynamicGroup = new THREE.Group();
+  dynamicGroup.scale.setScalar(scale);
 
   const brassMat = makeAntiqueBrassMaterial(0.2);
-  const frameMat = new THREE.MeshPhysicalMaterial({
+  const frameMat = getSharedStandardMat({
     color: 0x261a52,
-    roughness: 0.28,
-    metalness: 0.16,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.18,
+    roughness: 0.26,
+    metalness: 0.18,
   });
 
   // Twin LatheGeometry antique-brass stanchion posts
@@ -852,62 +902,62 @@ export function createTempleBillboard(
     new THREE.Vector2(0.12, 1.46),
     new THREE.Vector2(0.08, 1.54),
   ];
-  const postGeo = new THREE.LatheGeometry(postPts, 20);
-  const finialGeo = new THREE.SphereGeometry(0.11, 14, 12);
+  const postGeo = new THREE.LatheGeometry(postPts, 14);
+  const finialGeo = new THREE.SphereGeometry(0.11, 10, 8);
 
   for (const sx of [-1.15, 1.15]) {
     const post = new THREE.Mesh(postGeo, brassMat);
     post.position.set(sx, 0, 0);
-    group.add(post);
+    staticGroup.add(post);
 
     const topBall = new THREE.Mesh(finialGeo, brassMat);
     topBall.position.set(sx, 2.74, 0);
-    group.add(topBall);
+    staticGroup.add(topBall);
   }
 
-  // Tilted rounded sign board assembly
-  const signPivot = new THREE.Group();
-  signPivot.position.set(0, 1.96, 0);
-  signPivot.rotation.x = -0.14;
-  group.add(signPivot);
+  // Tilted rounded sign board static bezel + body
+  const staticPivot = new THREE.Group();
+  staticPivot.position.set(0, 1.96, 0);
+  staticPivot.rotation.x = -0.14;
+  staticGroup.add(staticPivot);
 
-  // Outer gilded antique-brass rounded bezel frame
   const outerBezel = new THREE.Mesh(
-    new RoundedBoxGeometry(3.24, 1.66, 0.26, 4, 0.12),
+    new RoundedBoxGeometry(3.24, 1.66, 0.26, 2, 0.12),
     brassMat
   );
-  signPivot.add(outerBezel);
+  staticPivot.add(outerBezel);
 
-  // Inner midnight-indigo glossy display body
   const innerBody = new THREE.Mesh(
-    new RoundedBoxGeometry(3.04, 1.48, 0.3, 4, 0.1),
+    new RoundedBoxGeometry(3.04, 1.48, 0.3, 2, 0.1),
     frameMat
   );
-  signPivot.add(innerBody);
+  staticPivot.add(innerBody);
 
-  // Crisp procedural artwork screen with localized emissiveMap + glossy clearcoat
+  // Tilted dynamic screen + spinning star emblem
+  const dynPivot = new THREE.Group();
+  dynPivot.position.set(0, 1.96, 0);
+  dynPivot.rotation.x = -0.14;
+  dynamicGroup.add(dynPivot);
+
   const texture = createBillboardCanvasTexture(
     options.title,
     options.subtitle,
     accentHex,
     secondaryHex
   );
-  const screenMat = new THREE.MeshPhysicalMaterial({
+  const screenMat = new THREE.MeshStandardMaterial({
     map: texture,
     emissiveMap: texture,
     emissive: new THREE.Color(0xffffff),
     emissiveIntensity: 0.56,
-    roughness: 0.18,
-    metalness: 0.05,
-    clearcoat: 0.78,
-    clearcoatRoughness: 0.14,
+    roughness: 0.16,
+    metalness: 0.08,
   });
   const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.86, 1.32), screenMat);
   screenMesh.position.z = 0.156;
-  signPivot.add(screenMesh);
+  dynPivot.add(screenMesh);
 
-  // Cute extruded 3D golden star emblem perched playfully at top-right corner!
-  const starFinialMat = new THREE.MeshStandardMaterial({
+  const starFinialMat = getSharedStandardMat({
     color: 0xffe066,
     emissive: 0xfbbf24,
     emissiveIntensity: 0.65,
@@ -920,12 +970,14 @@ export function createTempleBillboard(
   );
   starFinial.position.set(1.48, 0.78, 0.12);
   starFinial.rotation.z = -0.22;
-  signPivot.add(starFinial);
+  dynPivot.add(starFinial);
 
-  enableShadows(group, true, true);
+  enableShadows(staticGroup, true, true);
   screenMesh.castShadow = false;
+  starFinial.castShadow = false;
+  group.add(staticGroup, dynamicGroup);
 
-  return { group, texture, starFinial };
+  return { group, staticGroup, dynamicGroup, texture, starFinial };
 }
 
 // ---------------------------------------------------------------------------
@@ -981,23 +1033,19 @@ export function createRoundedStarDie(
   // Pure lit glossy marble body (emissive: 0x000000!)
   const bodyMat =
     variant === 'obsidian'
-      ? new THREE.MeshPhysicalMaterial({
+      ? getSharedStandardMat({
           color: 0x201742,
-          roughness: 0.2,
-          metalness: 0.16,
-          clearcoat: 0.82,
-          clearcoatRoughness: 0.14,
+          roughness: 0.16,
+          metalness: 0.2,
         })
-      : new THREE.MeshPhysicalMaterial({
+      : getSharedStandardMat({
           color: 0xa485f6,
-          roughness: 0.22,
-          metalness: 0.08,
-          clearcoat: 0.72,
-          clearcoatRoughness: 0.16,
+          roughness: 0.18,
+          metalness: 0.12,
         });
 
   const socketMat = makeAntiqueBrassMaterial(0.24);
-  const starPipMat = new THREE.MeshStandardMaterial({
+  const starPipMat = getSharedStandardMat({
     color: 0xffe484,
     emissive: 0xffb703,
     emissiveIntensity: 0.88,
@@ -1006,7 +1054,7 @@ export function createRoundedStarDie(
   });
 
   const dieBody = new THREE.Mesh(
-    new RoundedBoxGeometry(size, size, size, 4, 0.18 * size),
+    new RoundedBoxGeometry(size, size, size, 2, 0.18 * size),
     bodyMat
   );
   group.add(dieBody);
@@ -1020,7 +1068,7 @@ export function createRoundedStarDie(
     5,
     size * 0.012
   );
-  const socketGeo = new THREE.TorusGeometry(pipOuterR * 1.05, size * 0.018, 8, 18);
+  const socketGeo = new THREE.TorusGeometry(pipOuterR * 1.05, size * 0.018, 5, 12);
 
   const half = size * 0.502;
   const faces: Array<{
@@ -1075,14 +1123,15 @@ export function createWarpChalice(
 ): WarpChaliceHandle {
   const scale = options.scale ?? 1.0;
   const group = new THREE.Group();
-  group.scale.setScalar(scale);
+  const staticGroup = new THREE.Group();
+  staticGroup.scale.setScalar(scale);
+  const dynamicGroup = new THREE.Group();
+  dynamicGroup.scale.setScalar(scale);
 
-  const basinMarbleMat = new THREE.MeshPhysicalMaterial({
+  const basinMarbleMat = getSharedStandardMat({
     color: 0x3b2d73,
-    roughness: 0.26,
-    metalness: 0.14,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.2,
+    roughness: 0.22,
+    metalness: 0.16,
   });
   const brassMat = makeAntiqueBrassMaterial(0.19);
 
@@ -1101,38 +1150,38 @@ export function createWarpChalice(
     new THREE.Vector2(0.58, 0.84),
   ];
   const chaliceMesh = new THREE.Mesh(
-    new THREE.LatheGeometry(chalicePts, 32),
+    new THREE.LatheGeometry(chalicePts, 20),
     basinMarbleMat
   );
-  group.add(chaliceMesh);
+  staticGroup.add(chaliceMesh);
 
   // Chamfered antique-brass upper lip & waist collar rings
   const lipRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.84, 0.055, 12, 36),
+    new THREE.TorusGeometry(0.84, 0.055, 7, 20),
     brassMat
   );
   lipRing.rotation.x = Math.PI / 2;
   lipRing.position.y = 0.98;
-  group.add(lipRing);
+  staticGroup.add(lipRing);
 
   const waistRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.42, 0.042, 10, 28),
+    new THREE.TorusGeometry(0.42, 0.042, 6, 18),
     brassMat
   );
   waistRing.rotation.x = Math.PI / 2;
   waistRing.position.y = 0.45;
-  group.add(waistRing);
+  staticGroup.add(waistRing);
 
   const baseRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.74, 0.045, 10, 32),
+    new THREE.TorusGeometry(0.74, 0.045, 6, 20),
     brassMat
   );
   baseRing.rotation.x = Math.PI / 2;
   baseRing.position.y = 0.09;
-  group.add(baseRing);
+  staticGroup.add(baseRing);
 
-  // Inner glowing cyan energy pool (localized emissive light source!)
-  const energyPoolMat = new THREE.MeshStandardMaterial({
+  // Shared glowing cyan energy pool (merges all 4 chalices' pools into 1 draw call!)
+  const energyPoolMat = getSharedStandardMat({
     color: 0xbae6fd,
     emissive: 0x22d3ee,
     emissiveIntensity: 1.48,
@@ -1140,16 +1189,16 @@ export function createWarpChalice(
     metalness: 0.05,
   });
   const energyPool = new THREE.Mesh(
-    new THREE.CircleGeometry(0.66, 32),
+    new THREE.CircleGeometry(0.66, 20),
     energyPoolMat
   );
   energyPool.rotation.x = -Math.PI / 2;
   energyPool.position.y = 0.91;
-  group.add(energyPool);
+  staticGroup.add(energyPool);
 
   // Softly spinning glowing inner swirl ring
   const swirlRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.32, 0.48, 28),
+    new THREE.RingGeometry(0.32, 0.48, 20),
     new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       side: THREE.DoubleSide,
@@ -1161,11 +1210,11 @@ export function createWarpChalice(
   );
   swirlRing.rotation.x = -Math.PI / 2;
   swirlRing.position.y = 0.94;
-  group.add(swirlRing);
+  dynamicGroup.add(swirlRing);
 
   // Soft volumetric upward cyan light cone
   const lightCone = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.06, 0.56, 3.6, 28, 1, true),
+    new THREE.CylinderGeometry(1.06, 0.56, 3.6, 20, 1, true),
     new THREE.MeshBasicMaterial({
       map: options.lightBeamTexture,
       color: 0x67e8f9,
@@ -1177,13 +1226,15 @@ export function createWarpChalice(
     })
   );
   lightCone.position.y = 2.7;
-  group.add(lightCone);
+  dynamicGroup.add(lightCone);
 
-  enableShadows(group, true, true);
+  enableShadows(staticGroup, true, true);
   energyPool.castShadow = false;
   swirlRing.castShadow = false;
   lightCone.castShadow = false;
   lightCone.receiveShadow = false;
 
-  return { group, lightCone, energyPoolMat, swirlRing };
+  group.add(staticGroup, dynamicGroup);
+
+  return { group, staticGroup, dynamicGroup, lightCone, energyPoolMat, swirlRing };
 }

@@ -39,6 +39,7 @@ import { ShopModal } from './components/ShopModal';
 import { VictoryModal } from './components/VictoryModal';
 import { RulesModal } from './components/RulesModal';
 import { CloudSaveModal } from './components/CloudSaveModal';
+import type { GraphicsQuality, ScenePerfMetrics } from './three/BoardScene3D';
 
 interface BoardCameraApi {
   recenter: () => void;
@@ -49,6 +50,7 @@ interface BoardCameraApi {
     seatIndex: number,
     expr: 'normal' | 'angry' | 'defeated' | 'happy'
   ) => void;
+  getPerfMetrics?: () => ScenePerfMetrics;
 }
 
 declare global {
@@ -57,6 +59,7 @@ declare global {
       getState: () => GameState | null;
       dispatchAction: (action: ClientAction, playerId?: string) => void;
       setSpeed: (speed: 1 | 2) => void;
+      setQuality: (quality: GraphicsQuality) => void;
       fastForwardToBoss: () => void;
       triggerTestDuel: () => void;
       triggerRoulette: () => void;
@@ -71,6 +74,7 @@ declare global {
         seatIndex: number,
         expr: 'normal' | 'angry' | 'defeated' | 'happy'
       ) => void;
+      getPerfMetrics: () => ScenePerfMetrics | null;
     };
   }
 }
@@ -110,7 +114,7 @@ export const App: React.FC = () => {
   const [picker, setPicker] = useState<PendingPickerState>(null);
   const [showRules, setShowRules] = useState(false);
   const [showCloudSave, setShowCloudSave] = useState(false);
-  const [graphicsQuality, setGraphicsQuality] = useState<'high' | 'medium'>('high');
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('balanced');
   const [recenterSeq, setRecenterSeq] = useState(0);
   const [v2ArtRevision, setV2ArtRevision] = useState(0);
   const [feedCollapsed, setFeedCollapsed] = useState(false);
@@ -398,6 +402,9 @@ export const App: React.FC = () => {
       setSpeed: (nextSpeed: 1 | 2) => {
         handleSetSpeed(nextSpeed);
       },
+      setQuality: (nextQuality: GraphicsQuality) => {
+        setGraphicsQuality(nextQuality);
+      },
       fastForwardToBoss: () => {
         setGameState((prev) => {
           if (!prev) return prev;
@@ -615,6 +622,7 @@ export const App: React.FC = () => {
       ) => {
         cameraApiRef.current?.previewExpression?.(seatIndex, expr);
       },
+      getPerfMetrics: () => cameraApiRef.current?.getPerfMetrics?.() ?? null,
     };
     return () => {
       delete window.__PANTHEON_PARTY_DEBUG__;
@@ -803,14 +811,20 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            className={`pop-util-pill ${graphicsQuality === 'high' ? 'active-cyan' : ''}`}
+            className={`pop-util-pill ${graphicsQuality !== 'fast' ? 'active-cyan' : ''}`}
             onClick={() => {
               partyAudio.playSfx('click');
-              setGraphicsQuality((q) => (q === 'high' ? 'medium' : 'high'));
+              setGraphicsQuality((q) =>
+                q === 'balanced' ? 'ultra' : q === 'ultra' ? 'fast' : 'balanced'
+              );
             }}
             data-testid="quality-toggle-btn"
           >
-            {graphicsQuality === 'high' ? t.qualityHigh : t.qualityMed}
+            {graphicsQuality === 'fast'
+              ? t.qualityFast
+              : graphicsQuality === 'balanced'
+                ? t.qualityBalanced
+                : t.qualityUltra}
           </button>
 
           <button
