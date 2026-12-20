@@ -1,8 +1,8 @@
 /**
- * Pantheon Party — Shared Deterministic Types & Multiplayer Protocol Contract
+ * Pantheon Party 3D — Shared Deterministic Types & Multiplayer Protocol Contract
  * Used by:
- *   1) shared/ (deterministic board/combat/card/AI rule engine)
- *   2) src/    (React 2.5D anime party frontend)
+ *   1) shared/ (56-tile multi-loop board, roulette/fortune/gift/shop/combat/AI rule engine)
+ *   2) src/    (Three.js 3D board + Post-Processing + Astral Party Pop HUD + 2D Cut-Ins)
  *   3) worker/ (Cloudflare Workers + Durable Objects room server)
  */
 
@@ -24,6 +24,10 @@ export interface CharacterDef {
   secondaryColor: string;
   portrait: string;
   chibi: string;
+  /** Optional v2 Astral Party pop-art assets (gracefully fall back to portrait/chibi) */
+  standeeV2?: string;
+  avatarV2?: string;
+  hudPortraitV2?: string;
   maxHp: number;
   atk: number;
   def: number;
@@ -46,16 +50,21 @@ export type TileType =
   | 'mob'         // 野怪遭遇格
   | 'duel'        // 強襲決鬥格
   | 'heal'        // 恢復神社格
-  | 'shop';       // 商店格
+  | 'shop'        // 商店格
+  | 'roulette'    // 命運大輪盤格 (NEW 3D v2!)
+  | 'fortune'     // 占卜塔羅格 (NEW 3D v2!)
+  | 'gift';       // 派對禮物箱格 (NEW 3D v2!)
 
 export type BoardZone = 'astral_ring' | 'inner_sanctum' | 'chaos_bridge' | 'starlight_plaza';
 
 export interface TileNode {
   id: number;
-  /** Normalized board X coordinate in [0..1000] */
+  /** Normalized board X coordinate in [0..1000] (mapped cleanly into 3D world X) */
   x: number;
-  /** Normalized board Y coordinate in [0..680] */
+  /** Normalized board Y coordinate in [0..680] (mapped cleanly into 3D world Z) */
   y: number;
+  /** Optional 3D elevation offset in world units (0 = main deck, >0 = overpass bridge!) */
+  elevation?: number;
   type: TileType;
   /** Outgoing directed tile IDs. Length >= 2 marks an interactive fork/branch! */
   next: number[];
@@ -91,11 +100,14 @@ export type CardId =
   | 'counter_surge'   // 戰鬥反擊強化：若存活反擊時 ATK +3
   | 'smoke_escape';   // 煙霧脫逃：直接脫離戰鬥免傷
 
+export type CardArtSlot = 'attack' | 'defend' | 'trap' | 'heist' | 'move' | 'chaos';
+
 export interface CardDef {
   id: CardId;
   category: CardCategory;
   targetMode: CardTargetMode;
-  cost: number; // Shop purchase price in coins
+  artSlot?: CardArtSlot;
+  cost: number;
   icon: string;
   color: string;
   name: LocalizedText;
@@ -125,7 +137,6 @@ export interface MobEntity {
   eva: number;
   rewardCoins: number;
   rewardCards: number;
-  /** Boss AI tracks the richest player's ID */
   targetPlayerId?: string;
 }
 
@@ -144,20 +155,19 @@ export interface PlayerState {
   level: number; // 0 -> 1 -> 2 -> 3 (Win!)
   hand: CardId[];
   skillCooldownLeft: number;
-  /** KO state: must roll recovery threshold (e.g. >= 4) or auto-revive after recoveryTurnsLeft */
   isKo: boolean;
   koRecoveryTarget: number;
   koTurnsSpent: number;
-  /** Temporary per-turn / persistent buffs */
-  extraRollDice: number;          // e.g. +1 dice (2d6)
-  fixedMoveValue: number | null;  // e.g. precision dice 1..6
-  movePenalty: number;            // e.g. -2 from EMP jam
-  tempAtkBonus: number;           // e.g. ChatGPT active skill +2 ATK this turn
-  bonusWinSteal: number;          // e.g. ChatGPT active +5 steal on duel win
-  levelUpDiscountPct: number;     // e.g. DeepSeek active -25% next level-up
+  extraRollDice: number;
+  fixedMoveValue: number | null;
+  movePenalty: number;
+  tempAtkBonus: number;
+  bonusWinSteal: number;
+  levelUpDiscountPct: number;
   hasUsedSkillThisTurn: boolean;
   hasPlayedActionCardThisTurn: boolean;
-  /** Telemetry / MVP stats */
+  /** Extra turn queued by Fortune Roulette */
+  extraTurnQueued?: boolean;
   stats: {
     duelsWon: number;
     koCount: number;
@@ -168,10 +178,7 @@ export interface PlayerState {
   };
 }
 
-export type CombatStep =
-  | 'attacker_card'   // Attacker may play 1 combat_atk card or roll directly
-  | 'defender_choice' // Defender chooses Defend (+ optional combat_def card) OR Evade OR Smoke Escape
-  | 'resolved';       // Final damage/counter/KO calculation done, waiting for acknowledge
+export type CombatStep = 'attacker_card' | 'defender_choice' | 'resolved';
 
 export interface CombatRollBreakdown {
   baseDice: number;
@@ -184,8 +191,8 @@ export interface CombatRollBreakdown {
 
 export interface ActiveCombat {
   id: string;
-  attackerId: string; // Player ID or Mob ID
-  defenderId: string; // Player ID or Mob ID
+  attackerId: string;
+  defenderId: string;
   attackerIsMob: boolean;
   defenderIsMob: boolean;
   tileId: number;
@@ -204,6 +211,90 @@ export interface ActiveCombat {
   cardsRewarded: number;
   escaped?: boolean;
   summary: LocalizedText;
+}
+
+export type RouletteOutcomeId =
+  | 'jackpot_25'      // 頭獎 +25 星幣
+  | 'swap_leader'     // 與第一名強制換位
+  | 'robin_hood'      // 全員徵稅均富
+  | 'card_rain_3'     // 天降 3 張戰術卡
+  | 'summon_jensen'   // 召喚黑皮衣老黃傳送到某人身邊
+  | 'meteor_all'      // 隕石雨全場隨機掉血 (-2 HP)
+  | 'aegis_shield'    // 獲得 +4 無敵星盾
+  | 'extra_roll'      // 命運恩賜：本回合再擲一次骰子！
+  | 'party_coins_12'  // 派對灑幣：自己 +14 幣、其餘各 +4 幣
+  | 'trap_frenzy';    // 陷阱狂潮：棋盤隨機埋設 3 個陷阱！
+
+export interface RouletteSliceDef {
+  id: RouletteOutcomeId;
+  color: string;
+  icon: string;
+  label: LocalizedText;
+  description: LocalizedText;
+}
+
+export interface PendingRouletteState {
+  playerId: string;
+  tileId: number;
+  spun: boolean;
+  outcomeIndex: number | null;
+  outcomeId: RouletteOutcomeId | null;
+  resultText: LocalizedText | null;
+}
+
+export type FortuneGrade = 'daikichi' | 'chukichi' | 'daikyo';
+
+export type EventHostKey = 'oracle_deepseek' | 'dealer_chatgpt' | 'gothic_grok';
+
+export interface FortuneChoiceOption {
+  id: string;
+  omen: 'good' | 'risk'; // 吉 / 凶
+  badge: LocalizedText;  // e.g. '+HP', '+Card', '+15 Coins'
+  title: LocalizedText;
+  description: LocalizedText;
+  artSlot: CardArtSlot;
+  icon: string;
+  color: string;
+  coinsDelta?: number;
+  hpDelta?: number;
+  shieldDelta?: number;
+  drawCards?: number;
+}
+
+export interface PendingFortuneState {
+  playerId: string;
+  tileId: number;
+  hostKey: EventHostKey;
+  eventTitle: LocalizedText;
+  grade: FortuneGrade;
+  tarotName: LocalizedText;
+  effectText: LocalizedText;
+  icon: string;
+  color: string;
+  /** Interactive 2-choice sandwich cards (Astral Party Fortunetelling / Mystery Deal!) */
+  options?: [FortuneChoiceOption, FortuneChoiceOption];
+  chosenIndex?: 0 | 1 | null;
+}
+
+export interface PendingGiftBoxState {
+  playerId: string;
+  tileId: number;
+  rewardKind: 'coins' | 'card' | 'funny_bomb';
+  coinsDelta: number;
+  cardId?: CardId;
+  hpDelta: number;
+  title: LocalizedText;
+  description: LocalizedText;
+}
+
+export interface CutInEvent {
+  seq: number;
+  kind: 'duel' | 'boss' | 'skill' | 'roulette' | 'fortune';
+  actorId: string;
+  targetId?: string;
+  headline: LocalizedText;
+  subline: LocalizedText;
+  accentColor: string;
 }
 
 export interface PendingBranchChoice {
@@ -259,16 +350,19 @@ export interface LogEntry {
 }
 
 export type GamePhase =
-  | 'turn_start'      // Active player can use skill, play action/trap card, or roll movement dice
-  | 'recovery_roll'   // Active player is KO'd and must roll recovery dice
-  | 'choose_target'   // Active player picking target rival / tile / fixed dice value for a card or skill
-  | 'moving'          // Step-by-step movement animation / resolution
-  | 'choose_branch'   // Fork intersection choice
-  | 'prompt_levelup'  // Passing/landing on Home with enough coins to Level Up
-  | 'prompt_duel'     // Passing/landing on another live player -> Challenge or Pass?
-  | 'choose_shop'     // Landed on Shop tile -> buy card or leave
-  | 'combat'          // Active Dice Duel modal (PvP / Mob / Boss)
-  | 'game_over';      // Someone reached Lv.3 (or Turn 30 tiebreaker)
+  | 'turn_start'
+  | 'recovery_roll'
+  | 'choose_target'
+  | 'moving'
+  | 'choose_branch'
+  | 'prompt_levelup'
+  | 'prompt_duel'
+  | 'choose_shop'
+  | 'roulette'       // NEW: Fortune Roulette Wheel modal!
+  | 'fortune'        // NEW: Fortunetelling Tarot modal!
+  | 'gift_box'       // NEW: Party Gift Box reveal modal!
+  | 'combat'
+  | 'game_over';
 
 export interface GameState {
   seed: number;
@@ -281,7 +375,6 @@ export interface GameState {
   players: PlayerState[];
   mobs: MobEntity[];
   traps: TrapState[];
-  /** Movement state during 'moving' / prompts */
   stepsRemaining: number;
   lastMovePath: number[];
   lastDiceRoll: DiceRollEvent | null;
@@ -290,10 +383,15 @@ export interface GameState {
   pendingDuel: PendingDuelPrompt | null;
   pendingShop: PendingShopOffer | null;
   pendingTarget: PendingTargetSelection | null;
+  pendingRoulette: PendingRouletteState | null;
+  pendingFortune: PendingFortuneState | null;
+  pendingGiftBox: PendingGiftBoxState | null;
+  lastCutIn: CutInEvent | null;
+  statusBanner: LocalizedText | null;
   activeCombat: ActiveCombat | null;
   bossSpawned: boolean;
   winnerId: string | null;
-  rankings: string[]; // Player IDs sorted 1st -> 4th
+  rankings: string[];
   log: LogEntry[];
   actionSeq: number;
 }
@@ -327,6 +425,11 @@ export type ClientAction =
   | { type: 'respond_duel'; accept: boolean }
   | { type: 'shop_buy'; cardId: CardId }
   | { type: 'shop_close' }
+  | { type: 'spin_roulette' }
+  | { type: 'acknowledge_roulette' }
+  | { type: 'choose_fortune'; optionIndex: 0 | 1 }
+  | { type: 'acknowledge_fortune' }
+  | { type: 'acknowledge_gift' }
   | { type: 'combat_attacker_roll'; cardId?: CardId }
   | { type: 'combat_defender_respond'; action: 'defend' | 'evade' | 'escape'; cardId?: CardId }
   | { type: 'combat_acknowledge' };

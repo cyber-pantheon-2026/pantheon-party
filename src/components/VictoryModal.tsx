@@ -2,6 +2,7 @@ import React from 'react';
 import { getCharacterDef } from '../../shared/index';
 import type { GameState, Locale } from '../../shared/types';
 import { UI_STRINGS, pickText } from '../i18n/translations';
+import { getHudPortraitUrl } from '../systems/artAssets';
 
 interface VictoryModalProps {
   state: GameState;
@@ -52,7 +53,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         {/* Champion Hero Banner */}
         <div className="podium-hero">
           <img
-            src={`./sprites/${winner.characterId}-portrait.webp`}
+            src={getHudPortraitUrl(winner.characterId)}
             alt={pickText(winnerDef.name, locale)}
             draggable={false}
           />

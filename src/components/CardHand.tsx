@@ -5,6 +5,9 @@ import {
   getPlayableActionCards,
 } from '../../shared/index';
 import type {
+  CardArtSlot,
+  CardCategory,
+  CardDef,
   CardId,
   ClientAction,
   GameState,
@@ -12,6 +15,7 @@ import type {
   PlayerState,
 } from '../../shared/types';
 import { UI_STRINGS, pickText } from '../i18n/translations';
+import { getAvatarUrl, getCardArtUrl } from '../systems/artAssets';
 
 export type PendingPickerState =
   | null
@@ -28,16 +32,89 @@ interface CardHandProps {
   humanPlayer: PlayerState;
   isHumanTurn: boolean;
   locale: Locale;
+  v2ArtRevision: number;
   picker: PendingPickerState;
   onSetPicker: (next: PendingPickerState) => void;
   onDispatch: (action: ClientAction) => void;
 }
+
+function resolveArtSlot(def: CardDef): CardArtSlot {
+  if (def.artSlot) return def.artSlot;
+  if (def.category === 'combat_atk' || def.id === 'snipe_bolt') return 'attack';
+  if (def.category === 'combat_def' || def.category === 'combat_util' || def.id === 'heal_elixir') {
+    return 'defend';
+  }
+  if (def.category === 'trap' || def.id === 'emp_jam') return 'trap';
+  if (def.id === 'coin_heist' || def.id === 'draw_feast') return 'heist';
+  if (def.id === 'dash_double' || def.id === 'precision_dice' || def.id === 'star_warp') {
+    return 'move';
+  }
+  return 'chaos';
+}
+
+const CATEGORY_BADGE: Record<CardCategory, { bg: string; glyph: string }> = {
+  action: { bg: '#38bdf8', glyph: '★' },
+  trap: { bg: '#f97316', glyph: '💣' },
+  combat_atk: { bg: '#ef4444', glyph: '⚔' },
+  combat_def: { bg: '#0ea5e9', glyph: '🛡' },
+  combat_util: { bg: '#a855f7', glyph: '💨' },
+};
+
+/** Vivid pop-comic SVG fallback illustration when v2 card art is not yet installed */
+const CardComicArtSvg: React.FC<{ slot: CardArtSlot; accent: string; icon: string }> = ({
+  slot,
+  accent,
+  icon,
+}) => {
+  const palettes: Record<CardArtSlot, [string, string, string]> = {
+    attack: ['#ff3b6b', '#fb923c', '#fde047'],
+    defend: ['#0ea5e9', '#38bdf8', '#a5f3fc'],
+    trap: ['#f59e0b', '#ef4444', '#fef08a'],
+    heist: ['#eab308', '#a855f7', '#fef08a'],
+    move: ['#6366f1', '#22d3ee', '#e0f2fe'],
+    chaos: ['#ec4899', '#8b5cf6', '#fbcfe8'],
+  };
+  const [c1, c2, c3] = palettes[slot];
+  return (
+    <svg className="pop-card-svg-art" viewBox="0 0 120 82" aria-hidden="true">
+      <defs>
+        <linearGradient id={`cg-${slot}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={c1} />
+          <stop offset="100%" stopColor={c2} />
+        </linearGradient>
+      </defs>
+      <rect width="120" height="82" fill={`url(#cg-${slot})`} />
+      {/* Comic starburst rays */}
+      <polygon
+        points="60,4 70,28 98,16 82,40 112,50 82,58 96,78 68,66 60,82 52,66 24,78 38,58 8,50 38,40 22,16 50,28"
+        fill={c3}
+        opacity="0.34"
+      />
+      {/* Diagonal speed bands */}
+      <path d="M-10 70 L45 -5 L58 -5 L3 70 Z" fill="#fff" opacity="0.16" />
+      <path d="M72 86 L124 12 L134 12 L82 86 Z" fill="#121024" opacity="0.16" />
+      {/* Bold comic medallion behind icon */}
+      <circle cx="60" cy="42" r="24" fill="#121024" opacity="0.28" />
+      <circle cx="60" cy="40" r="22" fill={accent} stroke="#121024" strokeWidth="3" />
+      <text
+        x="60"
+        y="42"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="24"
+      >
+        {icon}
+      </text>
+    </svg>
+  );
+};
 
 export const CardHand: React.FC<CardHandProps> = ({
   state,
   humanPlayer,
   isHumanTurn,
   locale,
+  v2ArtRevision,
   picker,
   onSetPicker,
   onDispatch,
@@ -77,7 +154,7 @@ export const CardHand: React.FC<CardHandProps> = ({
     if (!picker) return null;
 
     return (
-      <div className="target-picker-popover" data-testid="target-picker">
+      <div className="target-picker-popover pop-picker" data-testid="target-picker">
         <div className="target-picker-head">
           <span>
             {picker.kind === 'card_rival' ||
@@ -131,15 +208,12 @@ export const CardHand: React.FC<CardHandProps> = ({
                     onSetPicker(null);
                   }}
                 >
-                  <img
-                    src={`./sprites/${rival.characterId}-portrait.webp`}
-                    alt=""
-                  />
+                  <img src={getAvatarUrl(rival.characterId)} alt="" />
                   <div style={{ textAlign: 'left' }}>
                     <div style={{ fontWeight: 900, fontSize: 13, color: rDef.accentColor }}>
                       {pickText(rDef.name, locale)}
                     </div>
-                    <div style={{ fontSize: 11, color: '#b6aed4' }}>
+                    <div style={{ fontSize: 11, color: '#e9e4ff' }}>
                       ❤️{rival.hp}/{rival.maxHp} · 🪙{rival.coins}
                     </div>
                   </div>
@@ -230,24 +304,20 @@ export const CardHand: React.FC<CardHandProps> = ({
     );
   };
 
+  const count = humanPlayer.hand.length;
+  const maxFanDeg = count <= 1 ? 0 : Math.min(14, (count - 1) * 3.4);
+
   return (
-    <div className="hand-dock" data-testid="card-hand">
+    <div
+      className="pop-hand-stage"
+      data-testid="card-hand"
+      data-v2-rev={v2ArtRevision}
+    >
       {renderPickerPopover()}
 
-      {/* Deck Pile */}
-      <div className="deck-pile">
-        <div className="deck-pile-card">
-          <img src="./assets/card_back.webp" alt={t.deckLabel} draggable={false} />
-        </div>
-        <span className="deck-pile-label">{t.deckLabel}</span>
-      </div>
-
-      {/* Fanned Cards */}
-      <div className="hand-cards-fan">
-        {humanPlayer.hand.length === 0 ? (
-          <div style={{ color: '#8f87b3', fontSize: 13, fontWeight: 700, alignSelf: 'center' }}>
-            {t.emptyHand}
-          </div>
+      <div className="pop-hand-arc">
+        {count === 0 ? (
+          <div className="pop-empty-hand-pill">{t.emptyHand}</div>
         ) : (
           humanPlayer.hand.map((cardId, idx) => {
             const def = getCardDef(cardId);
@@ -256,66 +326,82 @@ export const CardHand: React.FC<CardHandProps> = ({
               def.category === 'combat_atk' ||
               def.category === 'combat_def' ||
               def.category === 'combat_util';
-            const center = (humanPlayer.hand.length - 1) / 2;
-            const tiltDeg = (idx - center) * 2.4;
+            const isHovered = hoveredIdx === idx;
+
+            const norm = count === 1 ? 0 : (idx / (count - 1)) * 2 - 1; // -1 .. +1
+            const angleDeg = norm * maxFanDeg;
+            const arcY = norm * norm * 16; // gentle curved arc dip at edges
+
+            const slot = resolveArtSlot(def);
+            const artUrl = getCardArtUrl(slot);
+            const catBadge = CATEGORY_BADGE[def.category];
 
             return (
               <button
                 key={`${cardId}-${idx}`}
                 type="button"
-                className={`hand-card-item ${isPlayable ? 'playable' : ''}`}
+                className={`pop-hand-card ${isPlayable ? 'playable' : ''} ${isHovered ? 'hovered' : ''}`}
                 disabled={!isPlayable}
                 style={{
-                  borderColor: isPlayable ? def.color : 'rgba(255,255,255,0.16)',
-                  transform:
-                    hoveredIdx === idx
-                      ? 'translateY(-18px) scale(1.07)'
-                      : `rotate(${tiltDeg}deg)`,
-                }}
+                  '--card-color': def.color,
+                  transform: isHovered
+                    ? 'translateY(-44px) scale(1.18) rotate(0deg)'
+                    : `translateY(${arcY.toFixed(1)}px) rotate(${angleDeg.toFixed(1)}deg)`,
+                  zIndex: isHovered ? 65 : 10 + idx,
+                } as React.CSSProperties}
                 onMouseEnter={() => setHoveredIdx(idx)}
                 onMouseLeave={() => setHoveredIdx(null)}
                 onClick={() => handleCardClick(cardId)}
                 data-testid={`hand-card-${idx}`}
               >
-                {hoveredIdx === idx && (
-                  <div className="hand-card-tooltip">
-                    <div
-                      style={{
-                        fontWeight: 900,
-                        fontSize: 13,
-                        color: def.color,
-                        marginBottom: 4,
-                      }}
-                    >
-                      {def.icon} {pickText(def.name, locale)}
-                    </div>
-                    <div style={{ fontSize: 11, color: '#e9e4ff', lineHeight: 1.45 }}>
-                      {pickText(def.description, locale)}
-                    </div>
-                  </div>
-                )}
+                {/* Top-Left Category Badge Icon */}
+                <span
+                  className="pop-card-badge"
+                  style={{ background: catBadge.bg }}
+                >
+                  {catBadge.glyph}
+                </span>
 
-                <div className="hand-card-top">
-                  <span className="hand-card-icon">{def.icon}</span>
-                  <span
-                    className="hand-card-tag"
-                    style={{
-                      color: isPlayable
-                        ? '#ffeaa7'
-                        : isCombatOnly
-                          ? '#93c5fd'
-                          : '#9ca3af',
-                    }}
-                  >
-                    {isPlayable
-                      ? t.playableBadge
-                      : isCombatOnly
-                        ? t.combatOnlyBadge
-                        : '—'}
-                  </span>
+                {/* Playable / Combat Status Pill */}
+                <span
+                  className={`pop-card-status ${isPlayable ? 'playable' : isCombatOnly ? 'combat' : 'locked'}`}
+                >
+                  {isPlayable
+                    ? t.playableBadge
+                    : isCombatOnly
+                      ? t.combatOnlyBadge
+                      : '—'}
+                </span>
+
+                {/* Pop Illustration Window */}
+                <div className="pop-card-art-frame">
+                  {artUrl ? (
+                    <img
+                      src={artUrl}
+                      alt={pickText(def.name, locale)}
+                      draggable={false}
+                    />
+                  ) : (
+                    <CardComicArtSvg
+                      slot={slot}
+                      accent={def.color}
+                      icon={def.icon}
+                    />
+                  )}
                 </div>
-                <div className="hand-card-name">{pickText(def.name, locale)}</div>
-                <div className="hand-card-desc">{pickText(def.description, locale)}</div>
+
+                {/* Colored Title Ribbon */}
+                <div
+                  className="pop-card-title-bar"
+                  style={{ background: def.color }}
+                >
+                  {pickText(def.name, locale)}
+                </div>
+
+                {/* Crisp Description Box */}
+                <div className="pop-card-desc-box">
+                  {pickText(def.description, locale)}
+                </div>
               </button>
             );
           })

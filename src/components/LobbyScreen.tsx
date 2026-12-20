@@ -7,6 +7,12 @@ import {
   fmt,
   pickText,
 } from '../i18n/translations';
+import {
+  getAvatarUrl,
+  getHudPortraitUrl,
+  getLobbyBgUrl,
+  getStandeeUrl,
+} from '../systems/artAssets';
 import type { PartySaveData } from '../systems/saveManager';
 
 interface LobbyScreenProps {
@@ -14,6 +20,7 @@ interface LobbyScreenProps {
   selectedCharacter: CharacterId;
   save: PartySaveData;
   muted: boolean;
+  v2ArtRevision: number;
   onChangeLocale: (locale: Locale) => void;
   onSelectCharacter: (id: CharacterId) => void;
   onStartSolo: () => void;
@@ -37,6 +44,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   selectedCharacter,
   save,
   muted,
+  v2ArtRevision,
   onChangeLocale,
   onSelectCharacter,
   onStartSolo,
@@ -49,10 +57,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const aiRivals = CHARACTER_LIST.filter((c) => c.id !== selectedCharacter).slice(0, 3);
 
   return (
-    <div className="lobby-root" data-testid="lobby-screen">
+    <div className="lobby-root" data-testid="lobby-screen" data-v2-rev={v2ArtRevision}>
       <img
         className="lobby-bg-img"
-        src="./assets/party_lobby_bg.webp"
+        src={getLobbyBgUrl()}
         alt=""
         draggable={false}
       />
@@ -136,13 +144,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             <div className="showcase-portrait-wrap">
               <img
                 className="showcase-portrait"
-                src={`./sprites/${activeDef.id}-portrait.webp`}
+                src={getHudPortraitUrl(activeDef.id)}
                 alt={pickText(activeDef.name, locale)}
                 draggable={false}
               />
               <div className="showcase-standee-pip" title={pickText(activeDef.name, locale)}>
                 <img
-                  src={`./assets/piece_${activeDef.id}.webp`}
+                  src={getStandeeUrl(activeDef.id)}
                   alt=""
                   draggable={false}
                 />
@@ -291,7 +299,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                       style={isSel ? { borderColor: ch.accentColor } : undefined}
                     >
                       <img
-                        src={`./sprites/${ch.id}-portrait.webp`}
+                        src={getAvatarUrl(ch.id)}
                         alt={pickText(ch.name, locale)}
                         draggable={false}
                       />
@@ -312,7 +320,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 {aiRivals.map((rival, idx) => (
                   <div key={rival.id} className="rival-chip">
                     <img
-                      src={`./assets/piece_${rival.id}.webp`}
+                      src={getStandeeUrl(rival.id)}
                       alt={pickText(rival.name, locale)}
                       draggable={false}
                     />

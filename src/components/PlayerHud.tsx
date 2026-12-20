@@ -1,21 +1,44 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getCharacterDef } from '../../shared/index';
 import type { Locale, PlayerState } from '../../shared/types';
 import { UI_STRINGS, fmt, pickText } from '../i18n/translations';
+import { getAvatarUrl, getHudPortraitUrl } from '../systems/artAssets';
 
 interface PlayerHudProps {
   players: PlayerState[];
   activePlayerIndex: number;
   humanPlayerId: string;
   locale: Locale;
+  v2ArtRevision: number;
 }
 
-const PlayerCornerCard: React.FC<{
+const RANK_LABELS = ['1st', '2nd', '3rd', '4th'];
+const RANK_COLORS = ['#ff4d6d', '#84f527', '#38bdf8', '#fb923c'];
+
+const StarIcon: React.FC<{ filled: boolean }> = ({ filled }) => (
+  <svg
+    className={`pop-star-svg ${filled ? 'filled' : 'empty'}`}
+    viewBox="0 0 28 28"
+    aria-hidden="true"
+  >
+    <path
+      d="M14 2.5 L17.6 9.8 L25.6 10.9 L19.8 16.5 L21.2 24.4 L14 20.6 L6.8 24.4 L8.2 16.5 L2.4 10.9 L10.4 9.8 Z"
+      fill={filled ? '#fde047' : '#3a3552'}
+      stroke="#121024"
+      strokeWidth="2.8"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const PlayerStackRow: React.FC<{
   player: PlayerState;
+  rankIndex: number;
   isActive: boolean;
   isHuman: boolean;
   locale: Locale;
-}> = ({ player, isActive, isHuman, locale }) => {
+  v2ArtRevision: number;
+}> = ({ player, rankIndex, isActive, isHuman, locale, v2ArtRevision }) => {
   const t = UI_STRINGS[locale];
   const def = getCharacterDef(player.characterId);
   const prevCoinsRef = useRef(player.coins);
@@ -31,119 +54,126 @@ const PlayerCornerCard: React.FC<{
     return undefined;
   }, [player.coins]);
 
-  const hpPct = Math.max(0, Math.min(100, Math.round((player.hp / Math.max(1, player.maxHp)) * 100)));
-  const hpClass = hpPct > 60 ? 'healthy' : hpPct > 30 ? 'mid' : '';
+  const hpPct = player.hp / Math.max(1, player.maxHp);
+  const hpColor =
+    player.isKo || hpPct <= 0.35
+      ? '#ff3b5c'
+      : hpPct <= 0.65
+        ? '#facc15'
+        : isHuman
+          ? '#ff5e8e'
+          : '#84f527';
 
   return (
     <div
-      className={`hud-corner seat-${player.seatIndex}`}
+      className={`pop-hud-row ${isActive ? 'active-turn' : ''} ${player.isKo ? 'is-ko' : ''}`}
       data-testid={`hud-seat-${player.seatIndex}`}
+      data-v2-rev={v2ArtRevision}
+      style={{ '--char-accent': def.accentColor } as React.CSSProperties}
     >
-      <div
-        className={`hud-card ${isActive ? 'active-turn' : ''} ${player.isKo ? 'is-ko' : ''}`}
-        style={{
-          borderColor: isActive ? '#ffeaa7' : `${def.accentColor}55`,
-        }}
-      >
-        <div className="hud-top-row">
-          <div
-            className="hud-avatar-wrap"
-            style={{ borderColor: def.accentColor }}
-          >
-            <img
-              src={`./sprites/${player.characterId}-portrait.webp`}
-              alt={pickText(def.name, locale)}
-              draggable={false}
-            />
-            <span className="hud-seat-badge">
-              {isHuman ? t.youBadge : `P${player.seatIndex + 1}`}
-            </span>
-          </div>
+      {/* Left Avatar Cluster */}
+      <div className="pop-avatar-cluster">
+        {/* Rank badge (1st / 2nd / 3rd / 4th) */}
+        <span
+          className="pop-rank-badge"
+          style={{ color: RANK_COLORS[rankIndex] ?? '#fff' }}
+        >
+          {RANK_LABELS[rankIndex] ?? `${rankIndex + 1}th`}
+        </span>
 
-          <div className="hud-meta">
-            <div className="hud-name-line">
-              <span className="hud-name" style={{ color: def.accentColor }}>
-                {pickText(def.name, locale)}
-              </span>
-              <span className="hud-stars" title={`${t.lvShort}${player.level}`}>
-                {[1, 2, 3].map((star) => (
-                  <span key={star} className={player.level >= star ? '' : 'empty-star'}>
-                    ★
-                  </span>
-                ))}
-              </span>
-            </div>
+        {/* YOU pop tag on human player */}
+        {isHuman && <span className="pop-you-tag">{t.youBadge}</span>}
 
-            <div className="hud-coins-row">
-              <span className={`coin-pill ${coinPulse ? 'pulse' : ''}`}>
-                🪙 {player.coins}
-              </span>
-              <span style={{ fontSize: 10, color: '#b6aed4' }}>
-                ATK {def.atk >= 0 ? `+${def.atk}` : def.atk} · DEF {def.def >= 0 ? `+${def.def}` : def.def}
-              </span>
-            </div>
-          </div>
+        {/* Thick black-bordered chibi avatar */}
+        <div
+          className="pop-avatar-frame"
+          style={{ borderColor: isActive ? '#fde047' : '#121024' }}
+        >
+          <img
+            src={getAvatarUrl(player.characterId)}
+            alt={pickText(def.name, locale)}
+            draggable={false}
+          />
+          {player.isKo && <div className="pop-ko-stamp">KO</div>}
         </div>
 
-        {/* HP Bar */}
-        <div className="hud-hp-bar-wrap">
-          <div className="hud-hp-track">
-            <div
-              className={`hud-hp-fill ${hpClass}`}
-              style={{ width: `${hpPct}%` }}
-            />
-          </div>
-          <span className="hud-hp-text">
-            {player.hp}/{player.maxHp}
+        {/* Bold oversized colorful HP fraction overlapping bottom-left of avatar */}
+        <div className="pop-hp-fraction" title={`HP ${player.hp}/${player.maxHp}`}>
+          <span className="pop-hp-curr" style={{ color: hpColor }}>
+            {player.hp}
+          </span>
+          <span className="pop-hp-slash">/</span>
+          <span className="pop-hp-max">{player.maxHp}</span>
+        </div>
+      </div>
+
+      {/* Right Info Column */}
+      <div className="pop-hud-info">
+        {/* Name Pill + Active Turn Arrow */}
+        <div className="pop-name-pill">
+          <span
+            className="pop-name-text"
+            style={{ color: isHuman ? '#ffeaa7' : def.accentColor }}
+          >
+            {pickText(def.name, locale)}
+          </span>
+          {player.shield > 0 && (
+            <span className="pop-shield-chip" title={t.shieldLabel}>
+              🛡️{player.shield}
+            </span>
+          )}
+          <span className="pop-cards-chip" title={t.handCards}>
+            🃏{player.hand.length}
           </span>
         </div>
 
-        {/* Footer badges: Shield, Hand, Skill CD, KO, Buffs */}
-        <div className="hud-footer-row">
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-            <span className="hud-mini-pill" title={t.handCards}>
-              <img
-                className="hud-card-back-icon"
-                src="./assets/card_back.webp"
-                alt=""
-                draggable={false}
-              />
-              {player.hand.length}
-            </span>
+        {/* Gold Coin Badge + 3 Chunky Star Outlines */}
+        <div className="pop-coin-stars-row">
+          <span className={`pop-coin-badge ${coinPulse ? 'pulse' : ''}`}>
+            <span className="pop-coin-disc">✦</span>
+            <span className="pop-coin-val">{player.coins}</span>
+          </span>
 
-            {player.shield > 0 && (
-              <span className="hud-mini-pill shield">
-                🛡️ {player.shield}
-              </span>
-            )}
+          <span className="pop-stars-trio" title={`${t.lvShort}${player.level}`}>
+            {[1, 2, 3].map((star) => (
+              <StarIcon key={star} filled={player.level >= star} />
+            ))}
+          </span>
+        </div>
 
-            {player.isKo ? (
-              <span className="hud-mini-pill ko">
+        {/* Compact Status / Buff Micro-Strip */}
+        {(player.isKo ||
+          player.extraRollDice > 0 ||
+          player.fixedMoveValue !== null ||
+          player.tempAtkBonus > 0 ||
+          player.movePenalty > 0 ||
+          player.extraTurnQueued) && (
+          <div className="pop-buff-strip">
+            {player.isKo && (
+              <span className="pop-micro-tag ko">
                 💫 {fmt(t.koRollNeed, { n: player.koRecoveryTarget })}
               </span>
-            ) : (
-              <span
-                className={`hud-mini-pill ${player.skillCooldownLeft === 0 ? 'ready' : ''}`}
-              >
-                ✨ {player.skillCooldownLeft === 0
-                  ? t.skillReady
-                  : fmt(t.skillCdShort, { n: player.skillCooldownLeft })}
-              </span>
             )}
-          </div>
-
-          {/* Active buffs indicator */}
-          <div style={{ display: 'flex', gap: 3 }}>
-            {player.extraRollDice > 0 && <span title="2d6">⚡2d6</span>}
+            {player.extraRollDice > 0 && (
+              <span className="pop-micro-tag buff">⚡2d6</span>
+            )}
             {player.fixedMoveValue !== null && (
-              <span title="Fixed dice">🎯{player.fixedMoveValue}</span>
+              <span className="pop-micro-tag buff">🎯{player.fixedMoveValue}</span>
             )}
-            {player.tempAtkBonus > 0 && <span title="ATK buff">🔥+{player.tempAtkBonus}</span>}
-            {player.levelUpDiscountPct > 0 && <span title="LvUp discount">🏷️</span>}
-            {player.movePenalty > 0 && <span title="EMP slow">🕸️</span>}
+            {player.tempAtkBonus > 0 && (
+              <span className="pop-micro-tag atk">🔥+{player.tempAtkBonus}</span>
+            )}
+            {player.extraTurnQueued && (
+              <span className="pop-micro-tag buff">⭐+1T</span>
+            )}
+            {player.movePenalty > 0 && (
+              <span className="pop-micro-tag debuff">🕸️-{player.movePenalty}</span>
+            )}
           </div>
-        </div>
+        )}
       </div>
+
+      {isActive && <div className="pop-active-chevron" aria-hidden="true">◀</div>}
     </div>
   );
 };
@@ -153,18 +183,88 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
   activePlayerIndex,
   humanPlayerId,
   locale,
+  v2ArtRevision,
 }) => {
+  const human = players.find((p) => p.id === humanPlayerId) ?? players[0];
+  const humanDef = getCharacterDef(human.characterId);
+
+  const prevHpRef = useRef(human.hp);
+  const prevLevelRef = useRef(human.level);
+  const [heroAnim, setHeroAnim] = useState<'idle' | 'hurt' | 'levelup'>('idle');
+
+  useEffect(() => {
+    if (human.hp < prevHpRef.current) {
+      setHeroAnim('hurt');
+      const id = window.setTimeout(() => setHeroAnim('idle'), 520);
+      prevHpRef.current = human.hp;
+      return () => window.clearTimeout(id);
+    }
+    prevHpRef.current = human.hp;
+    return undefined;
+  }, [human.hp]);
+
+  useEffect(() => {
+    if (human.level > prevLevelRef.current) {
+      setHeroAnim('levelup');
+      const id = window.setTimeout(() => setHeroAnim('idle'), 780);
+      prevLevelRef.current = human.level;
+      return () => window.clearTimeout(id);
+    }
+    prevLevelRef.current = human.level;
+    return undefined;
+  }, [human.level]);
+
+  // Compute live 1st..4th rank map
+  const rankByPlayerId = useMemo(() => {
+    const sorted = [...players].sort(
+      (a, b) =>
+        b.level - a.level ||
+        b.coins - a.coins ||
+        b.hp - a.hp ||
+        a.seatIndex - b.seatIndex,
+    );
+    const map = new Map<string, number>();
+    sorted.forEach((p, idx) => map.set(p.id, idx));
+    return map;
+  }, [players]);
+
   return (
     <>
-      {players.map((p, idx) => (
-        <PlayerCornerCard
-          key={p.id}
-          player={p}
-          isActive={idx === activePlayerIndex}
-          isHuman={p.id === humanPlayerId}
-          locale={locale}
+      {/* Left Vertical Stack of All 4 Players (Exact Screenshot 1!) */}
+      <aside className="pop-left-stack" aria-label="Players HUD">
+        {players.map((p, idx) => (
+          <PlayerStackRow
+            key={p.id}
+            player={p}
+            rankIndex={rankByPlayerId.get(p.id) ?? idx}
+            isActive={idx === activePlayerIndex}
+            isHuman={p.id === humanPlayerId}
+            locale={locale}
+            v2ArtRevision={v2ArtRevision}
+          />
+        ))}
+      </aside>
+
+      {/* Bottom-Left Large Pop-Anime Protagonist Bust Portrait (pointer-events: none!) */}
+      <div
+        className={`hero-bust-anchor anim-${heroAnim} ${human.isKo ? 'is-ko' : ''}`}
+        data-testid="hero-bust-portrait"
+        data-v2-rev={v2ArtRevision}
+        style={{ '--char-accent': humanDef.accentColor } as React.CSSProperties}
+      >
+        <div className="hero-bust-aura" />
+        <img
+          src={getHudPortraitUrl(human.characterId)}
+          alt={pickText(humanDef.name, locale)}
+          className="hero-bust-img"
+          draggable={false}
         />
-      ))}
+        <div className="hero-bust-stats-pill">
+          <span>⚔️ {humanDef.atk >= 0 ? `+${humanDef.atk}` : humanDef.atk}</span>
+          <span>🛡️ {humanDef.def >= 0 ? `+${humanDef.def}` : humanDef.def}</span>
+          <span>💨 {humanDef.eva >= 0 ? `+${humanDef.eva}` : humanDef.eva}</span>
+        </div>
+      </div>
     </>
   );
 };

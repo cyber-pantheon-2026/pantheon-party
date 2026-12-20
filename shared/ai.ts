@@ -238,6 +238,15 @@ function chooseBranchAction(
       case 'warp':
         score += 8;
         break;
+      case 'roulette':
+        score += 24;
+        break;
+      case 'fortune':
+        score += 20;
+        break;
+      case 'gift':
+        score += 26;
+        break;
     }
 
     if (score > bestScore) {
@@ -427,6 +436,67 @@ function chooseShopAction(
   return { type: 'shop_buy', cardId: affordable[0].cardId };
 }
 
+function chooseFortuneAction(
+  state: GameState,
+  player: PlayerState
+): ClientAction {
+  const pending = state.pendingFortune;
+  if (!pending?.options || pending.chosenIndex !== null) {
+    return { type: 'acknowledge_fortune' };
+  }
+
+  const levelCost = getLevelUpCost(player);
+  const effectiveHp = player.hp + player.shield;
+  const handSpace = Math.max(0, getMaxHandSize(player) - player.hand.length);
+
+  const scoreOption = (opt: (typeof pending.options)[number]): number => {
+    let score = 0;
+    const coinsDelta = opt.coinsDelta ?? 0;
+    const hpDelta = opt.hpDelta ?? 0;
+    const shieldDelta = opt.shieldDelta ?? 0;
+    const drawCards = opt.drawCards ?? 0;
+
+    // Never voluntarily KO ourselves with a risky HP sacrifice
+    if (hpDelta < 0 && effectiveHp + hpDelta <= 1) {
+      score -= 200;
+    }
+
+    // Coins value (extra high when crossing level-up threshold!)
+    if (coinsDelta > 0) {
+      score += coinsDelta * 2.5;
+      if (
+        player.level < 3 &&
+        player.coins < levelCost &&
+        player.coins + coinsDelta >= levelCost
+      ) {
+        score += 35;
+      }
+    } else if (coinsDelta < 0) {
+      score += coinsDelta * 3;
+    }
+
+    // HP value (huge when injured)
+    if (hpDelta > 0) {
+      const missingHp = player.maxHp - player.hp;
+      score += Math.min(missingHp, hpDelta) * (player.hp <= player.maxHp * 0.55 ? 16 : 6);
+    } else if (hpDelta < 0) {
+      score += hpDelta * (player.hp <= 5 ? 14 : 6);
+    }
+
+    // Shield value
+    score += shieldDelta * (player.hp <= 6 ? 10 : 6);
+
+    // Card draw value
+    score += Math.min(handSpace, drawCards) * 11;
+
+    return score;
+  };
+
+  const s0 = scoreOption(pending.options[0]);
+  const s1 = scoreOption(pending.options[1]);
+  return { type: 'choose_fortune', optionIndex: s1 > s0 ? 1 : 0 };
+}
+
 export function computeAiAction(
   state: GameState,
   playerId: string
@@ -454,6 +524,14 @@ export function computeAiAction(
       return chooseDuelPromptAction(state, player);
     case 'choose_shop':
       return chooseShopAction(state, player);
+    case 'roulette':
+      return state.pendingRoulette && !state.pendingRoulette.spun
+        ? { type: 'spin_roulette' }
+        : { type: 'acknowledge_roulette' };
+    case 'fortune':
+      return chooseFortuneAction(state, player);
+    case 'gift_box':
+      return { type: 'acknowledge_gift' };
     case 'combat':
       return chooseCombatAction(state, player);
     case 'game_over':

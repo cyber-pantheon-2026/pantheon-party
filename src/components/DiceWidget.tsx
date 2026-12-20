@@ -41,7 +41,7 @@ export const DiceWidget: React.FC<DiceWidgetProps> = ({
   useEffect(() => {
     if (lastRollSeq === 0) return;
     setAnimating(true);
-    const id = window.setTimeout(() => setAnimating(false), 420);
+    const id = window.setTimeout(() => setAnimating(false), 480);
     return () => window.clearTimeout(id);
   }, [lastRollSeq]);
 
@@ -54,76 +54,109 @@ export const DiceWidget: React.FC<DiceWidgetProps> = ({
     humanPlayer.skillCooldownLeft === 0 &&
     !humanPlayer.hasUsedSkillThisTurn;
 
-  const diceValues = state.lastDiceRoll?.dice ?? [6];
-  const displayDice = diceValues.length > 0 ? diceValues : [6];
+  const diceValues = state.lastDiceRoll?.dice ?? [];
+  const lastRollTotal = state.lastDiceRoll?.total ?? null;
+  const cardsUsed = humanPlayer.hasPlayedActionCardThisTurn ? 1 : 0;
 
   return (
-    <div className="dice-dock" data-testid="dice-widget">
-      {/* Character Active Skill Button */}
-      <button
-        type="button"
-        className={`skill-btn-box ${canUseSkill ? 'ready' : ''}`}
-        disabled={!canUseSkill}
-        onClick={onTriggerSkill}
-        title={`${pickText(humanDef.activeSkillName, locale)} — ${pickText(humanDef.activeSkillDesc, locale)}`}
-        data-testid="active-skill-btn"
-      >
-        <span className="skill-btn-icon">
-          {SKILL_ICONS[humanPlayer.characterId] ?? '✨'}
-        </span>
-        <span className="skill-btn-name">
-          {pickText(humanDef.activeSkillName, locale)}
-        </span>
-        <span className="skill-btn-cd">
-          {humanPlayer.hasUsedSkillThisTurn
-            ? t.skillUsed
-            : humanPlayer.skillCooldownLeft === 0
-              ? t.useSkillBtn
-              : fmt(t.skillCdShort, { n: humanPlayer.skillCooldownLeft })}
-        </span>
-      </button>
-
-      {/* 3D Dice Display + Primary Roll CTA */}
-      <div className="dice-action-area">
-        <div className="dice-cube-row">
-          {displayDice.map((val, idx) => (
-            <div
-              key={`${lastRollSeq}-${idx}`}
-              className={`dice-3d ${animating ? 'rolling' : ''}`}
-            >
-              {val}
-            </div>
-          ))}
-          {state.stepsRemaining > 0 && state.phase === 'moving' && (
-            <span className="roll-status-label">
-              {fmt(t.movingSteps, { n: state.stepsRemaining })}
+    <div className="pop-action-dock" data-testid="dice-widget">
+      {/* Left Column: Hot-Pink SKILL Pill + Play Card 0/1 Pill (Exact Screenshot 1!) */}
+      <div className="pop-skill-col">
+        {/* Rolled dice floating badge when rolling/moving */}
+        {(animating || (state.phase === 'moving' && state.stepsRemaining > 0)) && (
+          <div className="pop-roll-result-chip">
+            <span className="pop-roll-dice-vals">
+              🎲 {diceValues.length > 0 ? diceValues.join('+') : lastRollTotal ?? ''}
             </span>
-          )}
-        </div>
+            {state.phase === 'moving' && state.stepsRemaining > 0 && (
+              <span className="pop-steps-left">
+                {fmt(t.movingSteps, { n: state.stepsRemaining })}
+              </span>
+            )}
+          </div>
+        )}
 
+        <button
+          type="button"
+          className={`pop-skill-pill ${canUseSkill ? 'ready' : ''}`}
+          disabled={!canUseSkill}
+          onClick={onTriggerSkill}
+          title={`${pickText(humanDef.activeSkillName, locale)} — ${pickText(humanDef.activeSkillDesc, locale)}`}
+          data-testid="active-skill-btn"
+        >
+          <span className="pop-skill-label">
+            {SKILL_ICONS[humanPlayer.characterId] ?? '✨'} {t.skillPillLabel}
+          </span>
+          <span className="pop-skill-meta">
+            {humanPlayer.hasUsedSkillThisTurn
+              ? t.skillUsed
+              : humanPlayer.skillCooldownLeft === 0
+                ? t.skillReady
+                : fmt(t.skillCdShort, { n: humanPlayer.skillCooldownLeft })}
+          </span>
+        </button>
+
+        <div className="pop-playcard-pill" data-testid="play-card-counter">
+          {fmt(t.playCardCounter, { used: cardsUsed })}
+        </div>
+      </div>
+
+      {/* Right: Giant Circular Pop-Comic Move / GO GO GO (or REVIVE!) Dice Button */}
+      <div className="pop-move-orb-wrap">
         {canRollMove ? (
           <button
             type="button"
-            className="pp-btn pp-btn-gold roll-main-btn"
+            className="pop-move-orb active-move"
             onClick={onRollMove}
             data-testid="roll-move-btn"
           >
-            🎲 {t.rollDiceBtn}
+            <svg className="pop-orb-die-bg" viewBox="0 0 80 80" aria-hidden="true">
+              <polygon
+                points="40,6 70,22 70,58 40,74 10,58 10,22"
+                fill="#ffffff"
+                stroke="#121024"
+                strokeWidth="4"
+                strokeLinejoin="round"
+              />
+              <path d="M40,6 L40,40 L70,22 M40,40 L10,22 M40,40 L40,74" stroke="#121024" strokeWidth="2.5" fill="none" opacity="0.25" />
+            </svg>
+            <span className="pop-move-orb-main">{t.moveBtnMain}</span>
+            <span className="pop-move-orb-sub">{t.moveBtnSub}</span>
           </button>
         ) : canRollRecovery ? (
           <button
             type="button"
-            className="pp-btn pp-btn-crimson roll-main-btn"
+            className="pop-move-orb active-revive"
             onClick={onRollRecovery}
             data-testid="roll-recovery-btn"
           >
-            💫 {t.rollRecoveryBtn}
+            <span className="pop-move-orb-icon">💫</span>
+            <span className="pop-move-orb-main">{t.reviveBtnMain}</span>
+            <span className="pop-move-orb-sub">
+              ≥ {humanPlayer.koRecoveryTarget}
+            </span>
           </button>
         ) : (
-          <div className="roll-status-label">
-            {state.phase === 'moving'
-              ? fmt(t.movingSteps, { n: state.stepsRemaining })
-              : fmt(t.aiThinking, { name: pickText(activeDef.name, locale) })}
+          <div className={`pop-move-orb idle-orb ${animating ? 'rolling' : ''}`}>
+            <svg className="pop-orb-die-bg" viewBox="0 0 80 80" aria-hidden="true">
+              <polygon
+                points="40,6 70,22 70,58 40,74 10,58 10,22"
+                fill="#e2e8f0"
+                stroke="#121024"
+                strokeWidth="4"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="pop-move-orb-main idle-val">
+              {state.phase === 'moving'
+                ? state.stepsRemaining
+                : lastRollTotal ?? '🎲'}
+            </span>
+            <span className="pop-move-orb-sub idle-label">
+              {state.phase === 'moving'
+                ? fmt(t.movingSteps, { n: state.stepsRemaining })
+                : pickText(activeDef.name, locale)}
+            </span>
           </div>
         )}
       </div>

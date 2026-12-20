@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTION_CARD_IDS,
   BOARD_TILES,
+  BOSS_SPAWN_TILE_IDS,
   CARD_LIST,
   CARDS,
   CHARACTER_LIST,
   COMBAT_ATK_CARD_IDS,
   COMBAT_DEF_CARD_IDS,
+  FORTUNE_EVENT_PAIRS,
+  FORTUNE_TAROT_DECK,
   HOME_TILE_IDS,
   LEVEL_UP_COSTS,
+  ROULETTE_SLICES,
   applyAction,
   computeAiAction,
   createInitialGameState,
@@ -18,9 +22,9 @@ import {
   getPlayableActionCards,
   getTileById,
 } from '../index';
-import type { GameState, TileType } from '../types';
+import type { GameState, RouletteOutcomeId, TileType } from '../types';
 
-function runFullAiSimulation(seed: number, maxSteps = 4000, maxTurns = 30): GameState {
+function runFullAiSimulation(seed: number, maxSteps = 5000, maxTurns = 30): GameState {
   let state = createInitialGameState({
     seed,
     maxTurns,
@@ -46,13 +50,16 @@ function runFullAiSimulation(seed: number, maxSteps = 4000, maxTurns = 30): Game
   return state;
 }
 
-describe('Board graph & geometry integrity', () => {
-  it('has 38 tiles inside 1000x680 with >= 72px spacing and all 11 tile types', () => {
-    expect(BOARD_TILES).toHaveLength(38);
+describe('Board graph, 3-tier elevation & geometry integrity (56 tiles)', () => {
+  it('has 56 tiles inside 1000x680 with >= 56px spacing, 6 forks, 3 elevation tiers, and all 14 tile types', () => {
+    expect(BOARD_TILES).toHaveLength(56);
     expect(HOME_TILE_IDS).toHaveLength(4);
+    expect(BOSS_SPAWN_TILE_IDS.length).toBeGreaterThanOrEqual(2);
 
     const allTypes = new Set<TileType>();
+    const elevations = new Set<number>();
     let forkCount = 0;
+    let warpCount = 0;
     let minPairDist = Number.POSITIVE_INFINITY;
 
     for (let i = 0; i < BOARD_TILES.length; i++) {
@@ -65,12 +72,21 @@ describe('Board graph & geometry integrity', () => {
       expect(a.next.length).toBeGreaterThanOrEqual(1);
       if (a.next.length === 2) forkCount += 1;
       allTypes.add(a.type);
+      elevations.add(a.elevation ?? 0);
 
       if (a.type === 'warp') {
+        warpCount += 1;
         expect(a.warpTo).toBeDefined();
         const partner = getTileById(a.warpTo!);
         expect(partner.type).toBe('warp');
         expect(partner.warpTo).toBe(a.id);
+      }
+
+      // Smooth ramp transition check across every directed edge
+      for (const nxtId of a.next) {
+        const nxt = getTileById(nxtId);
+        const deltaH = Math.abs((a.elevation ?? 0) - (nxt.elevation ?? 0));
+        expect(deltaH).toBeLessThanOrEqual(0.75);
       }
 
       for (let j = i + 1; j < BOARD_TILES.length; j++) {
@@ -80,8 +96,16 @@ describe('Board graph & geometry integrity', () => {
       }
     }
 
-    expect(forkCount).toBe(4);
-    expect(minPairDist).toBeGreaterThanOrEqual(72);
+    expect(forkCount).toBe(6);
+    expect(warpCount).toBe(4); // Two paired portals
+    expect(minPairDist).toBeGreaterThanOrEqual(56);
+
+    // 3-tier elevation map (0.0 -> 0.7 -> 1.4 -> 2.0 -> 2.6)
+    expect(elevations.has(0)).toBe(true);
+    expect(elevations.has(0.7)).toBe(true);
+    expect(elevations.has(1.4)).toBe(true);
+    expect(elevations.has(2.0)).toBe(true);
+    expect(elevations.has(2.6)).toBe(true);
 
     const expectedTypes: TileType[] = [
       'home',
@@ -95,13 +119,16 @@ describe('Board graph & geometry integrity', () => {
       'duel',
       'heal',
       'shop',
+      'roulette',
+      'fortune',
+      'gift',
     ];
     for (const t of expectedTypes) {
       expect(allTypes.has(t)).toBe(true);
     }
   });
 
-  it('is strongly connected with zero dead ends', () => {
+  it('is strongly connected with zero dead ends across all 56x56 pairs', () => {
     for (const from of BOARD_TILES) {
       for (const to of BOARD_TILES) {
         const dist = findShortestPathDistance(from.id, to.id);
@@ -111,22 +138,39 @@ describe('Board graph & geometry integrity', () => {
   });
 });
 
-describe('Characters & Cards catalog', () => {
-  it('defines 5 playable characters and 18 balanced cards', () => {
+describe('Characters, Cards & Roulette/Fortune catalogs', () => {
+  it('defines 5 characters with v2 art paths, 18 cards with artSlots, 10 roulette slices & 9 tarot cards', () => {
     expect(CHARACTER_LIST).toHaveLength(5);
+    for (const ch of CHARACTER_LIST) {
+      expect(ch.standeeV2).toBe(`./assets_v2/standee_${ch.id}.webp`);
+      expect(ch.avatarV2).toBe(`./assets_v2/avatar_${ch.id}.webp`);
+      expect(ch.hudPortraitV2).toBe(`./assets_v2/hud_portrait_${ch.id}.webp`);
+    }
+
     expect(CARD_LIST).toHaveLength(18);
     expect(ACTION_CARD_IDS.length).toBe(12);
     expect(COMBAT_ATK_CARD_IDS.length).toBe(2);
     expect(COMBAT_DEF_CARD_IDS.length).toBe(4);
 
+    const validSlots = new Set(['attack', 'defend', 'trap', 'heist', 'move', 'chaos']);
     for (const c of CARD_LIST) {
       expect(c.cost).toBeGreaterThanOrEqual(6);
       expect(c.cost).toBeLessThanOrEqual(16);
+      expect(c.artSlot).toBeDefined();
+      expect(validSlots.has(c.artSlot!)).toBe(true);
       expect(c.name['zh-TW'].length).toBeGreaterThan(0);
       expect(c.name.en.length).toBeGreaterThan(0);
       expect(c.name.ja.length).toBeGreaterThan(0);
     }
     expect(CARDS.smoke_escape.category).toBe('combat_util');
+
+    expect(ROULETTE_SLICES).toHaveLength(10);
+    expect(new Set(ROULETTE_SLICES.map((s) => s.id)).size).toBe(10);
+    expect(FORTUNE_TAROT_DECK).toHaveLength(9);
+    expect(FORTUNE_TAROT_DECK.filter((t) => t.grade === 'daikichi')).toHaveLength(3);
+    expect(FORTUNE_TAROT_DECK.filter((t) => t.grade === 'chukichi')).toHaveLength(3);
+    expect(FORTUNE_TAROT_DECK.filter((t) => t.grade === 'daikyo')).toHaveLength(3);
+    expect(FORTUNE_EVENT_PAIRS.length).toBeGreaterThanOrEqual(6);
   });
 });
 
@@ -144,6 +188,11 @@ describe('Deterministic replay & immutability', () => {
     expect(s1.players).toHaveLength(4);
     expect(new Set(s1.players.map((p) => p.characterId)).size).toBe(4);
     expect(s1.players.every((p) => p.coins === 8 && p.hand.length === 3)).toBe(true);
+    expect(s1.pendingRoulette).toBeNull();
+    expect(s1.pendingFortune).toBeNull();
+    expect(s1.pendingGiftBox).toBeNull();
+    expect(s1.lastCutIn).toBeNull();
+    expect(s1.statusBanner).toBeNull();
     expect(s1).toEqual(s2);
 
     const snapshotBefore = JSON.stringify(s1);
@@ -156,8 +205,8 @@ describe('Deterministic replay & immutability', () => {
   });
 });
 
-describe('All 5 character active & passive skills', () => {
-  it('Gemini active skill supports fixed step + draw and passive cap 6', () => {
+describe('All 5 character active & passive skills (+ Skill Cut-Ins)', () => {
+  it('Gemini active skill supports fixed step + draw, passive cap 6, and emits skill cut-in', () => {
     let state = createInitialGameState({
       seed: 42,
       players: [{ id: 'p1', name: '哈基米', characterId: 'gemini', isAi: false }],
@@ -168,6 +217,8 @@ describe('All 5 character active & passive skills', () => {
     expect(state.players[0].fixedMoveValue).toBe(2);
     expect(state.players[0].hand.length).toBe(4);
     expect(state.players[0].skillCooldownLeft).toBe(3);
+    expect(state.lastCutIn?.kind).toBe('skill');
+    expect(state.lastCutIn?.actorId).toBe('p1');
 
     // Move 2 steps from tile 0 -> tile 1 -> tile 2 (draw tile!)
     state = applyAction(state, 'p1', { type: 'roll_move' });
@@ -192,6 +243,7 @@ describe('All 5 character active & passive skills', () => {
     expect(state.players[0].tempAtkBonus).toBe(2);
     expect(state.players[0].bonusWinSteal).toBe(5);
     expect(state.players[0].skillCooldownLeft).toBe(3);
+    expect(state.lastCutIn?.kind).toBe('skill');
   });
 
   it('Claude active skill grants +3 Shield & discards rival card; passive heals on Home', () => {
@@ -206,9 +258,10 @@ describe('All 5 character active & passive skills', () => {
     state = applyAction(state, 'p1', { type: 'use_skill', targetId: 'p2' });
     expect(state.players[0].shield).toBe(3);
     expect(state.players[1].hand.length).toBe(rivalCardsBefore - 1);
+    expect(state.lastCutIn?.kind).toBe('skill');
 
-    // Test passive heal when stepping onto Home tile 0 from tile 25
-    state.players[0].tileId = 25;
+    // Test passive heal when stepping onto Home tile 0 from tile 33
+    state.players[0].tileId = 33;
     state.players[0].hp = 8;
     state.players[0].fixedMoveValue = 1;
     state = applyAction(state, 'p1', { type: 'roll_move' });
@@ -232,6 +285,7 @@ describe('All 5 character active & passive skills', () => {
       targetId: 'p2',
     });
     expect(dmgState.players[1].hp).toBe(hpBefore - 2);
+    expect(dmgState.lastCutIn?.kind).toBe('skill');
 
     const swapState = applyAction(state, 'p1', {
       type: 'use_skill',
@@ -255,8 +309,162 @@ describe('All 5 character active & passive skills', () => {
   });
 });
 
+describe('Fortune Roulette, Fortune 2-Choice Tarot & Party Gift Box', () => {
+  function landPlayerOnTile(seed: number, targetTileId: number): GameState {
+    // Find a predecessor tile that has targetTileId as its sole next tile
+    const prevTile = BOARD_TILES.find(
+      (t) => t.next.length === 1 && t.next[0] === targetTileId
+    );
+    expect(prevTile).toBeDefined();
+
+    let state = createInitialGameState({
+      seed,
+      players: [
+        { id: 'p1', name: '哈基米', characterId: 'gemini', isAi: false },
+        { id: 'p2', name: '龍娘', characterId: 'chatgpt', isAi: true },
+      ],
+    });
+    // Ensure no rival stands on targetTileId
+    state.players.forEach((p, idx) => {
+      if (idx > 0 && p.tileId === targetTileId) p.tileId = 0;
+    });
+    state.players[0].tileId = prevTile!.id;
+    state.players[0].fixedMoveValue = 1;
+    state = applyAction(state, 'p1', { type: 'roll_move' });
+    state = applyAction(state, 'p1', { type: 'step_move' });
+    return state;
+  }
+
+  it('triggers Fortune Roulette, executes spin outcomes (incl. extra_roll & summon_jensen), and acknowledges cleanly', () => {
+    const rouletteTile = BOARD_TILES.find((t) => t.type === 'roulette')!;
+    const seenOutcomes = new Set<RouletteOutcomeId>();
+    let testedExtraRoll = false;
+    let testedSummonJensen = false;
+    let testedJackpot = false;
+
+    for (let seed = 1; seed <= 120; seed += 1) {
+      let state = landPlayerOnTile(seed, rouletteTile.id);
+      expect(state.phase).toBe('roulette');
+      expect(state.pendingRoulette?.spun).toBe(false);
+      expect(state.statusBanner).not.toBeNull();
+      expect(getActorPlayerIdForPhase(state)).toBe('p1');
+
+      // Give p2 lots of coins so summon_jensen targets p2 cleanly
+      state.players[1].coins = 40;
+      const coinsBefore = state.players[0].coins;
+
+      state = applyAction(state, 'p1', { type: 'spin_roulette' });
+      expect(state.pendingRoulette?.spun).toBe(true);
+      expect(state.pendingRoulette?.outcomeIndex).not.toBeNull();
+      const outcomeId = state.pendingRoulette!.outcomeId!;
+      seenOutcomes.add(outcomeId);
+
+      if (outcomeId === 'extra_roll') {
+        expect(state.players[0].extraTurnQueued).toBe(true);
+        const afterAck = applyAction(state, 'p1', { type: 'acknowledge_roulette' });
+        expect(afterAck.phase).toBe('turn_start');
+        expect(afterAck.activePlayerIndex).toBe(0); // Kept same player for bonus turn!
+        expect(afterAck.players[0].extraTurnQueued).toBe(false);
+        testedExtraRoll = true;
+      } else if (outcomeId === 'summon_jensen') {
+        const boss = state.mobs.find((m) => m.isBoss);
+        expect(boss).toBeDefined();
+        expect(boss?.tileId).toBe(state.players[1].tileId);
+        expect(state.lastCutIn?.kind).toBe('roulette');
+        const afterAck = applyAction(state, 'p1', { type: 'acknowledge_roulette' });
+        expect(afterAck.activePlayerIndex).toBe(1);
+        testedSummonJensen = true;
+      } else if (outcomeId === 'jackpot_25') {
+        expect(state.players[0].coins).toBe(coinsBefore + 25);
+        expect(state.lastCutIn?.kind).toBe('roulette');
+        testedJackpot = true;
+      } else {
+        const afterAck = applyAction(state, 'p1', { type: 'acknowledge_roulette' });
+        expect(afterAck.pendingRoulette).toBeNull();
+        expect(afterAck.activePlayerIndex).toBe(1);
+      }
+
+      if (testedExtraRoll && testedSummonJensen && testedJackpot && seenOutcomes.size >= 8) {
+        break;
+      }
+    }
+
+    expect(testedExtraRoll).toBe(true);
+    expect(testedSummonJensen).toBe(true);
+    expect(testedJackpot).toBe(true);
+    expect(seenOutcomes.size).toBeGreaterThanOrEqual(8);
+  });
+
+  it('resolves Fortune 2-Choice Sandwich overlay via choose_fortune and acknowledge_fortune fallback', () => {
+    const fortuneTile = BOARD_TILES.find((t) => t.type === 'fortune')!;
+
+    // 1. Test interactive choose_fortune (option 0 & option 1)
+    let s1 = landPlayerOnTile(404, fortuneTile.id);
+    expect(s1.phase).toBe('fortune');
+    expect(s1.pendingFortune?.options).toHaveLength(2);
+    expect(s1.pendingFortune?.chosenIndex).toBeNull();
+    expect(s1.statusBanner?.en).toContain('Fortunetelling');
+    expect(getActorPlayerIdForPhase(s1)).toBe('p1');
+
+    const chosenOpt = s1.pendingFortune!.options![1];
+    const coinsBefore = s1.players[0].coins;
+    const shieldBefore = s1.players[0].shield;
+    const handBefore = s1.players[0].hand.length;
+
+    s1 = applyAction(s1, 'p1', { type: 'choose_fortune', optionIndex: 1 });
+    expect(s1.pendingFortune).toBeNull();
+    expect(s1.activePlayerIndex).toBe(1);
+    if (chosenOpt.coinsDelta && chosenOpt.coinsDelta > 0) {
+      expect(s1.players[0].coins).toBe(coinsBefore + chosenOpt.coinsDelta);
+    }
+    if (chosenOpt.shieldDelta && chosenOpt.shieldDelta > 0) {
+      expect(s1.players[0].shield).toBe(shieldBefore + chosenOpt.shieldDelta);
+    }
+    if (chosenOpt.drawCards && chosenOpt.drawCards > 0) {
+      expect(s1.players[0].hand.length).toBeGreaterThanOrEqual(handBefore);
+    }
+
+    // 2. Test acknowledge_fortune fallback
+    let s2 = landPlayerOnTile(405, fortuneTile.id);
+    expect(s2.phase).toBe('fortune');
+    s2 = applyAction(s2, 'p1', { type: 'acknowledge_fortune' });
+    expect(s2.pendingFortune).toBeNull();
+    expect(s2.activePlayerIndex).toBe(1);
+  });
+
+  it('resolves Party Gift Box across coins, rare card, and funny bomb outcomes', () => {
+    const giftTile = BOARD_TILES.find((t) => t.type === 'gift')!;
+    const seenKinds = new Set<string>();
+
+    for (let seed = 1; seed <= 80; seed += 1) {
+      let state = landPlayerOnTile(seed, giftTile.id);
+      expect(state.phase).toBe('gift_box');
+      expect(state.pendingGiftBox).not.toBeNull();
+      expect(getActorPlayerIdForPhase(state)).toBe('p1');
+
+      seenKinds.add(state.pendingGiftBox!.rewardKind);
+      if (state.pendingGiftBox!.rewardKind === 'coins') {
+        expect(state.pendingGiftBox!.coinsDelta).toBeGreaterThanOrEqual(10);
+        expect(state.pendingGiftBox!.coinsDelta).toBeLessThanOrEqual(16);
+      } else if (state.pendingGiftBox!.rewardKind === 'funny_bomb') {
+        expect(state.pendingGiftBox!.hpDelta).toBe(-2);
+      }
+
+      state = applyAction(state, 'p1', { type: 'acknowledge_gift' });
+      expect(state.pendingGiftBox).toBeNull();
+      expect(state.activePlayerIndex).toBe(1);
+
+      if (seenKinds.size === 3) break;
+    }
+
+    expect(seenKinds.has('coins')).toBe(true);
+    expect(seenKinds.has('card')).toBe(true);
+    expect(seenKinds.has('funny_bomb')).toBe(true);
+  });
+});
+
 describe('Combat, KO 50% drop, Smoke Escape & KO Recovery', () => {
-  it('resolves PvP duel, KO 50% coin drop, and guarantees recovery within 2 turns', () => {
+  it('resolves PvP duel, emits duel Cut-In, KO 50% coin drop, and guarantees recovery within 2 turns', () => {
     let state = createInitialGameState({
       seed: 2026,
       players: [
@@ -274,6 +482,7 @@ describe('Combat, KO 50% drop, Smoke Escape & KO Recovery', () => {
     state = applyAction(state, 'p1', { type: 'roll_move' });
     state = applyAction(state, 'p1', { type: 'step_move' });
     expect(state.phase).toBe('prompt_duel');
+    expect(state.lastCutIn?.kind).toBe('duel');
 
     state = applyAction(state, 'p1', { type: 'respond_duel', accept: true });
     expect(state.phase).toBe('combat');
@@ -396,12 +605,11 @@ describe('Turn 6 wandering mobs & Turn 10 Boss Jensen chase/respawn', () => {
       ],
     });
 
-    // Give nobody enough coins to end early before Turn 11
     let sawTurn6Mob = false;
     let sawBossJensen = false;
     let steps = 0;
 
-    while (state.turn <= 11 && state.phase !== 'game_over' && steps < 1500) {
+    while (state.turn <= 11 && state.phase !== 'game_over' && steps < 2000) {
       if (state.turn >= 6 && state.mobs.some((m) => !m.isBoss)) {
         sawTurn6Mob = true;
       }

@@ -45,12 +45,17 @@ export interface UiStrings {
   statAtk: string;
   statDef: string;
   statEva: string;
-  // Top bar
+  // Top bar (Astral Party 3D HUD)
+  roundWord: string;
+  winningConditionBtn: string;
   turnLabel: string;
   bossCountdown: string;
   bossActiveBanner: string;
   bossHunting: string;
   speedLabel: string;
+  qualityHigh: string;
+  qualityMed: string;
+  recenterBtn: string;
   backToLobby: string;
   confirmBackLobby: string;
   // HUD
@@ -66,6 +71,11 @@ export interface UiStrings {
   // Controls & Dice
   rollDiceBtn: string;
   rollRecoveryBtn: string;
+  moveBtnMain: string;
+  moveBtnSub: string;
+  reviveBtnMain: string;
+  skillPillLabel: string;
+  playCardCounter: string;
   aiThinking: string;
   movingSteps: string;
   useSkillBtn: string;
@@ -84,7 +94,7 @@ export interface UiStrings {
   geminiDoubleBtn: string;
   geminiFixedBtn: string;
   chooseBranchHint: string;
-  // Prompts
+  // Prompts & Cut-In
   levelUpTitle: string;
   levelUpDesc: string;
   levelUpAccept: string;
@@ -93,6 +103,27 @@ export interface UiStrings {
   duelPromptDesc: string;
   duelAccept: string;
   duelSkip: string;
+  cutInLetGo: string;
+  cutInAttack: string;
+  cutInTapSkip: string;
+  // Roulette
+  rouletteTitle: string;
+  rouletteSub: string;
+  rouletteSpinBtn: string;
+  rouletteSpinning: string;
+  rouletteContinue: string;
+  rouletteAiSpinning: string;
+  // Fortune Tarot & Gift Box
+  fortuneTitle: string;
+  fortuneGreatLuck: string;
+  fortuneGoodLuck: string;
+  fortuneCursed: string;
+  fortuneRevealHint: string;
+  giftBoxTitle: string;
+  giftOpenHint: string;
+  giftBombTag: string;
+  giftCoinsTag: string;
+  giftCardTag: string;
   // Shop
   shopTitle: string;
   shopDiscountBadge: string;
@@ -130,6 +161,8 @@ export interface UiStrings {
   natSixTag: string;
   // Feed
   feedTitle: string;
+  feedShow: string;
+  feedHide: string;
   // Victory
   victoryTitle: string;
   victorySub: string;
@@ -166,17 +199,17 @@ export interface UiStrings {
   cloudLastSync: string;
   cloudNever: string;
   cloudClose: string;
-  // Tile names
+  // Tile names (all 14 tile types!)
   tileNames: Record<TileType, string>;
 }
 
 export const UI_STRINGS: Record<Locale, UiStrings> = {
   'zh-TW': {
-    gameTitle: 'PANTHEON PARTY',
-    gameSubtitle: '星界萬神殿派對桌遊',
+    gameTitle: 'PANTHEON PARTY 3D',
+    gameSubtitle: '星界萬神殿 3D 派對桌遊',
     brandTag: 'CYBER PANTHEON 製作委員會',
     soloStartCta: '單人開局（1P + 3 AI 滿房開戰）',
-    soloStartSub: '立即進入 4 人星光廣場棋盤・搶先升上 Lv.3 奪冠！',
+    soloStartSub: '立即進入 56 格 3D 星光廣場棋盤・搶先升上 Lv.3 奪冠！',
     multiplayerBtn: '多人連線',
     soonBadge: 'SOON',
     multiplayerTooltip: 'Cloudflare Workers + Durable Objects 4人即時連線房架構已預先接好，敬請期待正式開服！',
@@ -197,33 +230,43 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     statAtk: '攻擊',
     statDef: '防禦',
     statEva: '閃避',
+    roundWord: 'Round',
+    winningConditionBtn: '勝利條件',
     turnLabel: '第 {t} / {max} 回合',
-    bossCountdown: '黑皮衣老黃降臨倒數：{n} 回合',
+    bossCountdown: '老黃降臨倒數 {n}T',
     bossActiveBanner: '⚠ 黑皮衣老黃已現身棋盤！',
-    bossHunting: '正在追殺：{name}',
+    bossHunting: '追殺目標：{name}',
     speedLabel: '倍速',
+    qualityHigh: '3D: HIGH',
+    qualityMed: '3D: MED',
+    recenterBtn: '置中 (Space)',
     backToLobby: '大廳',
     confirmBackLobby: '確定要離開目前對局並返回大廳嗎？',
-    youBadge: '你',
+    youBadge: 'YOU',
     aiBadge: 'AI',
     koStatus: '重傷倒地',
     koRollNeed: '需骰 ≥ {n}',
     shieldLabel: '護盾',
     handCards: '手牌',
-    skillReady: '技能就緒',
+    skillReady: '就緒',
     skillCdShort: 'CD {n}',
     lvShort: 'Lv.',
     rollDiceBtn: '擲移動骰！',
     rollRecoveryBtn: '擲復活骰！',
-    aiThinking: '{name} 思考中…',
+    moveBtnMain: 'Move',
+    moveBtnSub: 'GO GO GO',
+    reviveBtnMain: 'REVIVE!',
+    skillPillLabel: 'SKILL',
+    playCardCounter: 'Play Card {used}/1',
+    aiThinking: '【{name}】思考中…',
     movingSteps: '剩餘 {n} 步',
     useSkillBtn: '發動技能',
-    skillUsed: '本回合已用',
-    deckLabel: '星界牌庫',
+    skillUsed: '已使用',
+    deckLabel: '牌庫',
     handTitle: '戰術手牌',
     emptyHand: '目前無手牌',
-    playableBadge: '可出牌',
-    combatOnlyBadge: '戰鬥用',
+    playableBadge: 'PLAY',
+    combatOnlyBadge: 'DUEL',
     cancelBtn: '取消',
     chooseTargetTitle: '選擇目標對手',
     chooseDiceTitle: '選擇指定步數 (1~6)',
@@ -232,15 +275,34 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     grokSwapBtn: '強制換位',
     geminiDoubleBtn: '雙倍移動骰 (2d6) + 抽1牌',
     geminiFixedBtn: '指定步數 (1~6) + 抽1牌',
-    chooseBranchHint: '岔路選擇！點擊發光路線箭頭決定前進方向',
+    chooseBranchHint: '岔路選擇！點擊 3D 發光路線箭頭決定前進方向',
     levelUpTitle: '升星之家！',
     levelUpDesc: '花費 {cost} 星幣升至 Lv.{next}？（升上 Lv.3 立即獲勝！）',
     levelUpAccept: '立即升星！(-{cost} 幣)',
     levelUpSkip: '先留著星幣',
     duelPromptTitle: '遭遇對手！',
     duelPromptDesc: '要向「{name}」發起骰子決鬥嗎？擊倒對手可掠奪 50% 星幣！',
-    duelAccept: '開戰決鬥！',
-    duelSkip: '和平擦身',
+    duelAccept: '開打！',
+    duelSkip: '放過！',
+    cutInLetGo: 'Let Go!',
+    cutInAttack: 'ATTACK!',
+    cutInTapSkip: '點擊跳過',
+    rouletteTitle: '命運大輪盤！',
+    rouletteSub: '10 種星界派對驚喜，轉動命運的齒輪！',
+    rouletteSpinBtn: 'SPIN! 轉動輪盤！',
+    rouletteSpinning: '命運轉動中…',
+    rouletteContinue: '收下命運！',
+    rouletteAiSpinning: '【{name}】正在轉動命運輪盤…',
+    fortuneTitle: '星界塔羅占卜',
+    fortuneGreatLuck: '大吉',
+    fortuneGoodLuck: '中吉',
+    fortuneCursed: '大凶',
+    fortuneRevealHint: '點擊翻開塔羅牌',
+    giftBoxTitle: '派對驚喜禮物箱！',
+    giftOpenHint: '點擊拆開禮物箱！',
+    giftBombTag: '惡作劇炸彈！',
+    giftCoinsTag: '星幣大紅包！',
+    giftCardTag: '免費戰術卡！',
     shopTitle: '星光秘境商店',
     shopDiscountBadge: '小鯨魚被動 -30% 優惠！',
     shopBuyBtn: '購買',
@@ -274,9 +336,11 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     continueBtn: '繼續棋局',
     waitingOpponent: '等待對方行動…',
     natSixTag: '大成功 6！',
-    feedTitle: '派對戰報',
+    feedTitle: '戰報',
+    feedShow: '展開戰報',
+    feedHide: '收合',
     victoryTitle: '星界派對冠軍誕生！',
-    victorySub: '感謝參與 Cyber Pantheon 星光廣場錦標賽',
+    victorySub: '感謝參與 Cyber Pantheon 3D 星光廣場錦標賽',
     winnerCrown: 'GRAND CHAMPION',
     rankCol: '名次',
     playerCol: '選手',
@@ -289,11 +353,11 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     awardBossSlayer: '老黃剋星',
     playAgainBtn: '再來一局！',
     returnLobbyBtn: '返回大廳',
-    rulesTitle: 'Pantheon Party 玩法說明',
+    rulesTitle: 'Pantheon Party 3D 勝利條件與玩法',
     rulesClose: '開始派對！',
     rulesTabGoal: '勝負與升星',
     rulesTabCombat: '骰子決鬥',
-    rulesTabBoard: '棋盤與卡牌',
+    rulesTabBoard: '56格棋盤與輪盤',
     rulesTabBoss: '野怪與老黃',
     cloudTitle: '雲端存檔同步 (Google Drive)',
     cloudSub: '將你的生涯戰績與設定安全備份至專屬 Google Drive 應用程式空間。',
@@ -320,14 +384,17 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
       duel: '強襲決鬥',
       heal: '恢復神社',
       shop: '秘境商店',
+      roulette: '命運大輪盤',
+      fortune: '塔羅占卜',
+      gift: '派對禮物箱',
     },
   },
   en: {
-    gameTitle: 'PANTHEON PARTY',
-    gameSubtitle: 'Astral Anime Party Board Game',
+    gameTitle: 'PANTHEON PARTY 3D',
+    gameSubtitle: 'Astral Anime 3D Party Board Game',
     brandTag: 'CYBER PANTHEON PRODUCTION COMMITTEE',
     soloStartCta: 'Solo Match (1P + 3 AI Full Table)',
-    soloStartSub: 'Jump straight into the 4-player Starlight Plaza — first to Lv.3 wins!',
+    soloStartSub: 'Dive into the 56-tile 3D Starlight Plaza — first to Lv.3 wins!',
     multiplayerBtn: 'Multiplayer',
     soonBadge: 'SOON',
     multiplayerTooltip: 'Cloudflare Workers + Durable Objects 4-player online room engine is pre-wired and launching soon!',
@@ -348,11 +415,16 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     statAtk: 'ATK',
     statDef: 'DEF',
     statEva: 'EVA',
+    roundWord: 'Round',
+    winningConditionBtn: 'Winning Condition',
     turnLabel: 'Turn {t} / {max}',
-    bossCountdown: 'Boss Jensen arrives in {n}T',
+    bossCountdown: 'Boss Jensen in {n}T',
     bossActiveBanner: '⚠ BOSS JENSEN IS ON THE BOARD!',
     bossHunting: 'Hunting: {name}',
     speedLabel: 'Speed',
+    qualityHigh: '3D: HIGH',
+    qualityMed: '3D: MED',
+    recenterBtn: 'Recenter (Space)',
     backToLobby: 'Lobby',
     confirmBackLobby: 'Leave the current match and return to lobby?',
     youBadge: 'YOU',
@@ -361,20 +433,25 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     koRollNeed: 'Need ≥ {n}',
     shieldLabel: 'Shield',
     handCards: 'Cards',
-    skillReady: 'Ready',
+    skillReady: 'READY',
     skillCdShort: 'CD {n}',
     lvShort: 'Lv.',
     rollDiceBtn: 'Roll Move!',
     rollRecoveryBtn: 'Roll Recovery!',
-    aiThinking: '{name} thinking…',
+    moveBtnMain: 'Move',
+    moveBtnSub: 'GO GO GO',
+    reviveBtnMain: 'REVIVE!',
+    skillPillLabel: 'SKILL',
+    playCardCounter: 'Play Card {used}/1',
+    aiThinking: '【{name}】Thinking…',
     movingSteps: '{n} steps left',
     useSkillBtn: 'Cast Skill',
     skillUsed: 'Used',
     deckLabel: 'Deck',
     handTitle: 'Tactical Hand',
     emptyHand: 'No cards in hand',
-    playableBadge: 'Playable',
-    combatOnlyBadge: 'Combat',
+    playableBadge: 'PLAY',
+    combatOnlyBadge: 'DUEL',
     cancelBtn: 'Cancel',
     chooseTargetTitle: 'Pick a Target Rival',
     chooseDiceTitle: 'Choose Exact Steps (1–6)',
@@ -383,15 +460,34 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     grokSwapBtn: 'Force Swap',
     geminiDoubleBtn: '2d6 Dash + Draw 1',
     geminiFixedBtn: 'Exact 1–6 + Draw 1',
-    chooseBranchHint: 'Fork Ahead! Click a glowing arrow or tile to choose your route.',
+    chooseBranchHint: 'Fork Ahead! Click a glowing 3D route arrow to choose your path.',
     levelUpTitle: 'Starlight Home!',
     levelUpDesc: 'Spend {cost} Coins to reach Lv.{next}? (Lv.3 wins immediately!)',
     levelUpAccept: 'Level Up! (-{cost})',
     levelUpSkip: 'Save Coins',
     duelPromptTitle: 'Rival Encounter!',
     duelPromptDesc: 'Challenge {name} to a Dice Duel? KO steals 50% of their Coins!',
-    duelAccept: 'Start Duel!',
-    duelSkip: 'Pass By',
+    duelAccept: 'ATTACK!',
+    duelSkip: 'Let Go!',
+    cutInLetGo: 'Let Go!',
+    cutInAttack: 'ATTACK!',
+    cutInTapSkip: 'Tap to skip',
+    rouletteTitle: 'Fortune Roulette!',
+    rouletteSub: '10 wild party outcomes — spin the carnival wheel!',
+    rouletteSpinBtn: 'SPIN THE WHEEL!',
+    rouletteSpinning: 'Spinning Fate…',
+    rouletteContinue: 'Claim Fate!',
+    rouletteAiSpinning: '【{name}】Spinning Roulette…',
+    fortuneTitle: 'Astral Fortunetelling',
+    fortuneGreatLuck: 'GREAT LUCK',
+    fortuneGoodLuck: 'GOOD LUCK',
+    fortuneCursed: 'CURSED!',
+    fortuneRevealHint: 'Tap to flip the Tarot card',
+    giftBoxTitle: 'Party Gift Box!',
+    giftOpenHint: 'Tap to pop open!',
+    giftBombTag: 'PRANK BOMB!',
+    giftCoinsTag: 'COIN JACKPOT!',
+    giftCardTag: 'FREE TACTICAL CARD!',
     shopTitle: 'Starlight Boutique',
     shopDiscountBadge: 'DeepSeek Passive -30% OFF!',
     shopBuyBtn: 'Buy',
@@ -425,9 +521,11 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     continueBtn: 'Continue',
     waitingOpponent: 'Waiting for rival…',
     natSixTag: 'NAT 6!',
-    feedTitle: 'Party Feed',
+    feedTitle: 'Feed',
+    feedShow: 'Feed',
+    feedHide: 'Hide',
     victoryTitle: 'Champion Crowned!',
-    victorySub: 'Cyber Pantheon Starlight Plaza Tournament',
+    victorySub: 'Cyber Pantheon 3D Starlight Plaza Tournament',
     winnerCrown: 'GRAND CHAMPION',
     rankCol: 'Rank',
     playerCol: 'Player',
@@ -440,11 +538,11 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     awardBossSlayer: 'Boss Slayer',
     playAgainBtn: 'Play Again!',
     returnLobbyBtn: 'Back to Lobby',
-    rulesTitle: 'How to Play Pantheon Party',
+    rulesTitle: 'Pantheon Party 3D — Winning Condition & Rules',
     rulesClose: 'Let’s Play!',
     rulesTabGoal: 'Win & Stars',
     rulesTabCombat: 'Dice Duels',
-    rulesTabBoard: 'Board & Cards',
+    rulesTabBoard: '56-Tile & Roulette',
     rulesTabBoss: 'Mobs & Boss',
     cloudTitle: 'Cloud Save (Google Drive)',
     cloudSub: 'Sync your career stats & preferences privately to Google Drive AppData.',
@@ -471,14 +569,17 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
       duel: 'Forced Duel',
       heal: 'Heal Shrine',
       shop: 'Star Shop',
+      roulette: 'Fortune Roulette',
+      fortune: 'Fortunetelling',
+      gift: 'Party Gift Box',
     },
   },
   ja: {
-    gameTitle: 'PANTHEON PARTY',
-    gameSubtitle: '星界パンテオン・パーティーボード',
+    gameTitle: 'PANTHEON PARTY 3D',
+    gameSubtitle: '星界パンテオン 3Dパーティーボード',
     brandTag: 'CYBER PANTHEON 製作委員会',
     soloStartCta: 'ソロ対局（1P + 3 AI 満席スタート）',
-    soloStartSub: '4人テーブルへ即ダイブ・先に Lv.3 到達で優勝！',
+    soloStartSub: '56マスの3Dスターライト広場へ・先に Lv.3 到達で優勝！',
     multiplayerBtn: 'マルチ対戦',
     soonBadge: 'SOON',
     multiplayerTooltip: 'Cloudflare Workers + Durable Objects による4人オンライン対戦は近日公開予定です！',
@@ -499,14 +600,19 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     statAtk: '攻撃',
     statDef: '防御',
     statEva: '回避',
+    roundWord: 'Round',
+    winningConditionBtn: '勝利条件',
     turnLabel: 'ターン {t} / {max}',
-    bossCountdown: 'ボス老黄 出現まであと {n}T',
+    bossCountdown: 'ボス老黄まで {n}T',
     bossActiveBanner: '⚠ ボス「革ジャン老黄」降臨中！',
     bossHunting: '標的：{name}',
     speedLabel: '速度',
+    qualityHigh: '3D: HIGH',
+    qualityMed: '3D: MED',
+    recenterBtn: '中央復帰 (Space)',
     backToLobby: 'ロビー',
     confirmBackLobby: '現在の対局を終了してロビーに戻りますか？',
-    youBadge: 'あなた',
+    youBadge: 'YOU',
     aiBadge: 'AI',
     koStatus: 'ダウン中',
     koRollNeed: '復帰 ≥ {n}',
@@ -517,15 +623,20 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     lvShort: 'Lv.',
     rollDiceBtn: 'ダイスを振る！',
     rollRecoveryBtn: '復帰ダイス！',
-    aiThinking: '{name} が思考中…',
+    moveBtnMain: 'Move',
+    moveBtnSub: 'GO GO GO',
+    reviveBtnMain: 'REVIVE!',
+    skillPillLabel: 'SKILL',
+    playCardCounter: 'Play Card {used}/1',
+    aiThinking: '【{name}】思考中…',
     movingSteps: '残り {n} マス',
     useSkillBtn: 'スキル発動',
     skillUsed: '使用済み',
     deckLabel: '山札',
     handTitle: 'タクティカル手札',
     emptyHand: '手札がありません',
-    playableBadge: '使用可',
-    combatOnlyBadge: '戦闘専用',
+    playableBadge: 'PLAY',
+    combatOnlyBadge: 'DUEL',
     cancelBtn: 'キャンセル',
     chooseTargetTitle: 'ターゲットを選択',
     chooseDiceTitle: '出目を指定 (1〜6)',
@@ -534,15 +645,34 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     grokSwapBtn: '位置スワップ',
     geminiDoubleBtn: '2d6移動 + 1ドロー',
     geminiFixedBtn: '出目指定(1〜6) + 1ドロー',
-    chooseBranchHint: '分岐点！光っている矢印かマスをクリックして進路を選択',
+    chooseBranchHint: '分岐点！光っている3D進路矢印をクリックして選択',
     levelUpTitle: 'スター・ホーム！',
     levelUpDesc: '{cost} コインを消費して Lv.{next} へ昇格しますか？（Lv.3で即勝利！）',
     levelUpAccept: '昇格する！(-{cost})',
     levelUpSkip: '温存する',
     duelPromptTitle: 'ライバル遭遇！',
     duelPromptDesc: '「{name}」にダイス決闘を挑みますか？撃破でコイン50%強奪！',
-    duelAccept: '決闘する！',
-    duelSkip: '素通りする',
+    duelAccept: '攻撃！',
+    duelSkip: '見逃す！',
+    cutInLetGo: 'Let Go!',
+    cutInAttack: 'ATTACK!',
+    cutInTapSkip: 'クリックでスキップ',
+    rouletteTitle: '運命の大ルーレット！',
+    rouletteSub: '10種のパーティーイベント・運命の輪を回せ！',
+    rouletteSpinBtn: 'SPIN! ルーレット回転！',
+    rouletteSpinning: '運命が回る…',
+    rouletteContinue: '運命を受け取る！',
+    rouletteAiSpinning: '【{name}】ルーレット回転中…',
+    fortuneTitle: '星界タロット占い',
+    fortuneGreatLuck: '大吉',
+    fortuneGoodLuck: '中吉',
+    fortuneCursed: '大凶',
+    fortuneRevealHint: 'タップしてタロットをめくる',
+    giftBoxTitle: 'パーティーギフト箱！',
+    giftOpenHint: 'タップして開封！',
+    giftBombTag: 'いたずら爆弾！',
+    giftCoinsTag: 'コイン大放出！',
+    giftCardTag: '無料タクティカルカード！',
     shopTitle: '星光ショップ',
     shopDiscountBadge: 'DeepSeek パッシブ 30% OFF！',
     shopBuyBtn: '購入',
@@ -576,9 +706,11 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     continueBtn: '次へ進む',
     waitingOpponent: '相手の選択待ち…',
     natSixTag: 'クリティカル 6！',
-    feedTitle: '対局ログ',
+    feedTitle: 'ログ',
+    feedShow: 'ログ',
+    feedHide: '隠す',
     victoryTitle: '優勝決定！',
-    victorySub: 'Cyber Pantheon スターライト・トーナメント',
+    victorySub: 'Cyber Pantheon 3D スターライト・トーナメント',
     winnerCrown: 'GRAND CHAMPION',
     rankCol: '順位',
     playerCol: 'プレイヤー',
@@ -591,11 +723,11 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     awardBossSlayer: 'ボスハンター',
     playAgainBtn: 'もう一局！',
     returnLobbyBtn: 'ロビーへ戻る',
-    rulesTitle: 'Pantheon Party ルール説明',
+    rulesTitle: 'Pantheon Party 3D 勝利条件＆ルール',
     rulesClose: 'パーティー開始！',
     rulesTabGoal: '勝利と昇格',
     rulesTabCombat: 'ダイス決闘',
-    rulesTabBoard: '盤面とカード',
+    rulesTabBoard: '56マス＆ルーレット',
     rulesTabBoss: 'モンスター＆ボス',
     cloudTitle: 'クラウドセーブ (Google Drive)',
     cloudSub: '戦績と設定を Google Drive の専用領域へ安全に同期します。',
@@ -622,6 +754,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
       duel: '強制決闘',
       heal: '回復の祠',
       shop: 'ショップ',
+      roulette: '運命ルーレット',
+      fortune: 'タロット占い',
+      gift: 'パーティーギフト',
     },
   },
 };

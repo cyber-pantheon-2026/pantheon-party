@@ -14,29 +14,30 @@ const RULES_CONTENT: Record<Locale, Record<RulesTab, { title: string; bullets: s
     goal: {
       title: '★ 搶先升至 Lv.3 奪冠！',
       bullets: [
-        '4 名選手（1P + 3 AI）在 38 格「星光廣場」展開回合制派對競速！',
+        '4 名選手（1P + 3 AI）在 56 格立體多層 3D「星光廣場」展開回合制派對競速！',
         '收集星幣並在經過或停留在任意「升星之家 (★ HOME)」時升星：Lv.0→1 需 15 幣、Lv.1→2 需 30 幣、Lv.2→3 需 50 幣。',
         '首位達成 Lv.3 的選手立即奪冠！若第 30 回合結束仍無人 Lv.3，則依「星級 → 星幣 → 決鬥勝場」決定冠軍。',
-        '每位 AI 少女擁有專屬主動技與被動技，善用技能冷卻與手牌連招逆轉戰局！',
+        '自由滑鼠拖曳平移／滾輪縮放 3D 攝影機，隨時按下空白鍵 (Space) 立刻置中回焦目前角色！',
       ],
     },
     combat: {
       title: '⚔️ 星引擎風格・骰子決鬥機制',
       bullets: [
-        '經過或停留在存活的對手格子時，可選擇「發起決鬥」或「和平擦身」。',
-        '進攻方擲出 1d6 + ATK + 攻擊牌加值；防守方選擇「防禦」或「極限閃避」！',
+        '經過或停留在存活對手格子時，會觸發 2D 漫畫感 Cut-In 演出，選擇「ATTACK! 開打」或「Let Go! 放過」。',
+        '進攻方擲出 1d6 + ATK + 攻擊牌加值；防守方選擇「防禦」、「極限閃避」或「煙霧脫逃」！',
         '🛡️ 防禦 (Defend)：擲 1d6 + DEF + 防禦牌，受傷 = max(1, 攻 - 防)，穩定減傷。',
         '💨 閃避 (Evade)：擲 1d6 + EVA，若總值嚴格大於攻方則 0 傷害，失敗則吃滿全額攻擊！',
         '⚡ 若防守方存活且未逃脫，將自動發動反擊！將對手打至 0 HP 重傷倒地，可立刻掠奪其 50% 星幣！',
       ],
     },
     board: {
-      title: '🗺️ 多分支棋盤與 18 張戰術卡牌',
+      title: '🎡 56 格 3D 立體棋盤・命運輪盤・塔羅占卜・禮物箱',
       bullets: [
-        '棋盤由外環星道與內圈捷徑橋組成，設有 4 個互動岔路口，自由選擇升星捷徑或資源路線。',
-        '11 種格子機能：升星之家、星幣+、星幣-、抽牌、隨機事件、星門傳送、陷阱、野怪、強襲決鬥、恢復神社、商店。',
-        '每回合擲骰前可使用 1 次角色主動技與出戰術行動牌（雙倍 2d6、指定步數、搶幣、換位、埋設炸彈/稅收陷阱等）。',
-        '重傷倒地時需在自己回合擲復活骰（首回合需 ≥4，次次回合 ≥3，失敗滿 2 次自動滿狀態復活不卡關）。',
+        '外環星道、中層高架觀景台與中央聖殿高架橋組成 56 格立體棋盤，設有互動岔路自由選線。',
+        '🎡 命運大輪盤格：轉動 10 格嘉年華輪盤，觸發頭獎 +25 幣、與第一名換位、召喚老黃、再擲一次等超展開！',
+        '🔮 塔羅占卜格：翻開星界塔羅牌判定「大吉 / 中吉 / 大凶」，獲得強大祝福或爆笑詛咒！',
+        '🎁 派對禮物箱格：拆開緞帶禮物箱，開出大量星幣、免費戰術卡或惡作劇漫畫炸彈！',
+        '每回合擲骰前可使用 1 次角色主動技（SKILL）與出 1 張戰術行動牌。',
       ],
     },
     boss: {
@@ -52,16 +53,16 @@ const RULES_CONTENT: Record<Locale, Record<RulesTab, { title: string; bullets: s
     goal: {
       title: '★ First to Reach Lv.3 Wins!',
       bullets: [
-        '4 players (1P + 3 AI) race across the 38-tile Starlight Plaza tabletop!',
+        '4 players (1P + 3 AI) race across the 56-tile multi-tier 3D Starlight Plaza tabletop!',
         'Collect Coins and pass or land on any Star Home (★ HOME) to Level Up: Lv.1 costs 15, Lv.2 costs 30, Lv.3 costs 50 Coins.',
         'Reaching Lv.3 wins immediately! If Turn 30 ends first, winners are ranked by Star Level → Coins → Duels Won.',
-        'Every AI girl has a unique Active Skill and Passive ability to swing the match.',
+        'Drag to pan & scroll to zoom the 3D camera freely; press Spacebar anytime to smoothly recenter!',
       ],
     },
     combat: {
       title: '⚔️ Astral Party Style Dice Duels',
       bullets: [
-        'Passing or landing on a live rival lets you Challenge them to a Dice Duel or Pass By.',
+        'Passing or landing on a live rival triggers a 2D Pop-Comic Cut-In: pick ATTACK! or Let Go!',
         'Attacker rolls 1d6 + ATK + optional ATK card. Defender chooses Defend, Evade, or Smoke Escape.',
         '🛡️ Defend: Roll 1d6 + DEF + optional DEF card. Damage = max(1, ATK − DEF).',
         '💨 Evade: Roll 1d6 + EVA. Strictly beat ATK for 0 damage — fail and take FULL ATK damage!',
@@ -69,12 +70,13 @@ const RULES_CONTENT: Record<Locale, Record<RulesTab, { title: string; bullets: s
       ],
     },
     board: {
-      title: '🗺️ Multi-Branch Board & 18 Tactical Cards',
+      title: '🎡 56-Tile 3D Board, Roulette, Tarot & Gift Boxes',
       bullets: [
-        'Outer Astral Ring + inner cross-bridges create 4 interactive fork intersections to route toward Stars, Shops, or Heals.',
-        '11 tile types: Star Home, Coin+, Coin-, Draw, Event, Warp Gates, Trap, Mob, Forced Duel, Heal Shrine, and Boutique Shop.',
-        'Before rolling, play tactical cards (2d6 Dash, Precision 1–6 Dice, Coin Heist, Chaos Swap, Bomb/Tax Traps, EMP Jam, etc.).',
-        'KO’d players roll a recovery die each turn (need ≥4, then ≥3, with guaranteed auto-revive so you never get stuck).',
+        'Outer astral ring, elevated overlook decks, and central overpass bridges form a 56-tile 3D arena with interactive forks.',
+        '🎡 Fortune Roulette: Spin the 10-wedge carnival wheel for +25 Coin Jackpots, Leader Swaps, Boss Summons, Extra Turns & more!',
+        '🔮 Fortunetelling Tarot: Flip an Astral Tarot card for GREAT LUCK (大吉), GOOD LUCK (中吉), or CURSED (大凶)!',
+        '🎁 Party Gift Box: Pop open a ribbon box for bonus Coins, a free Tactical Card, or a hilarious cartoon Prank Bomb!',
+        'Before rolling each turn, cast your active SKILL and play up to 1 action card from your fanned hand.',
       ],
     },
     boss: {
@@ -90,16 +92,16 @@ const RULES_CONTENT: Record<Locale, Record<RulesTab, { title: string; bullets: s
     goal: {
       title: '★ 先に Lv.3 到達で優勝！',
       bullets: [
-        '4人（1P + 3 AI）で38マスの「スターライト広場」を駆け巡るパーティーボードゲーム！',
+        '4人（1P + 3 AI）で56マスの多層3D「スターライト広場」を駆け巡るパーティーボードゲーム！',
         'コインを集めて「スターホーム (★ HOME)」を通過・停止すると昇格：Lv.1は15、Lv.2は30、Lv.3は50コイン。',
         '最初に Lv.3 に到達したプレイヤーが即優勝！30ターン終了時は星Lv→コイン→撃破数で順位決定。',
-        '5人のAIヒロイン固有のアクティブ＆パッシブスキルを使いこなそう！',
+        'ドラッグで3Dカメラ移動・ホイールでズーム、Spaceキーでいつでも中央復帰できます！',
       ],
     },
     combat: {
       title: '⚔️ ダイス決闘（防御 vs 一発回避）',
       bullets: [
-        '生存中のライバルを通過・停止すると決闘を挑むか選択できます。',
+        '生存中のライバルを通過・停止するとポップコミック風カットインが発生！「ATTACK!」か「Let Go!」を選択！',
         '攻撃側は 1d6+ATK+攻撃カード。防御側は「防御」「一発回避」「煙幕離脱」を選択！',
         '🛡️ 防御：1d6+DEFでダメージ軽減（最低1ダメ）。',
         '💨 一発回避：1d6+EVAが攻撃値を上回れば0ダメージ、失敗すると全ダメージ！',
@@ -107,11 +109,13 @@ const RULES_CONTENT: Record<Locale, Record<RulesTab, { title: string; bullets: s
       ],
     },
     board: {
-      title: '🗺️ 分岐盤面＆18種の戦術カード',
+      title: '🎡 56マス3D盤面・運命ルーレット・タロット・ギフト箱',
       bullets: [
-        '外周リングと内周ショートカット橋に4つの分岐点があり、進路を自由に選択可能。',
-        '11種類のマス効果（ホーム、コイン増減、ドロー、イベント、ワープ、罠、モブ、決闘、回復、ショップ）。',
-        'サイコロを振る前にスキルや行動カード（2d6ダッシュ、出目指定、強奪、位置交換、罠設置など）を活用しよう。',
+        '外周リング・高架デッキ・中央ブリッジからなる56マスの3D盤面で自由にルート分岐！',
+        '🎡 運命ルーレット：10種のイベントが詰まった大車輪を回し、+25コイン大当たりや1位スワップ、追加ターンを狙おう！',
+        '🔮 タロット占い：星界タロットをめくって「大吉 / 中吉 / 大凶」の運命を引き当てよう！',
+        '🎁 パーティーギフト箱：コイン大放出、無料カード、または爆笑いたずら爆弾が飛び出す！',
+        'サイコロを振る前に毎ターン SKILL や戦術カードを1枚使用可能。',
       ],
     },
     boss: {

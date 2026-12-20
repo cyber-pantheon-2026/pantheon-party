@@ -13,6 +13,7 @@ import type {
   Locale,
 } from '../../shared/types';
 import { UI_STRINGS, fmt, pickText } from '../i18n/translations';
+import { getCutInUrl, getHudPortraitUrl } from '../systems/artAssets';
 
 interface CombatModalProps {
   state: GameState;
@@ -48,7 +49,7 @@ function resolveFighter(
         id: mob.id,
         name: pickText(mob.name, locale),
         portrait: mob.isBoss
-          ? './sprites/jensen_huang.webp'
+          ? getCutInUrl('boss')
           : mob.sprite || './sprites/giant_cockroach.webp',
         hp: mob.hp,
         maxHp: mob.maxHp,
@@ -71,7 +72,7 @@ function resolveFighter(
           ? pickText({ 'zh-TW': '算力暴走機', en: 'Rogue Drone', ja: '暴走ドローン' }, locale)
           : pickText({ 'zh-TW': '巨型蟲蟲', en: 'Giant Bug', ja: '巨大バグ' }, locale),
       portrait: isBoss
-        ? './sprites/jensen_huang.webp'
+        ? getCutInUrl('boss')
         : isDrone
           ? './sprites/sam_altman.webp'
           : './sprites/giant_cockroach.webp',
@@ -91,7 +92,7 @@ function resolveFighter(
   return {
     id: player.id,
     name: pickText(def.name, locale),
-    portrait: `./sprites/${player.characterId}-portrait.webp`,
+    portrait: getHudPortraitUrl(player.characterId),
     hp: player.hp,
     maxHp: player.maxHp,
     shield: player.shield,

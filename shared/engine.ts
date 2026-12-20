@@ -1,5 +1,6 @@
 import {
   BOARD_TILES,
+  BOSS_SPAWN_TILE_IDS,
   HOME_TILE_IDS,
   findNextStepToward,
   findShortestPathDistance,
@@ -13,6 +14,7 @@ import {
   getCardDef,
 } from './data/cards';
 import { CHARACTER_LIST, getCharacterDef } from './data/characters';
+import { FORTUNE_EVENT_PAIRS, FORTUNE_TAROT_DECK, ROULETTE_SLICES } from './data/roulette';
 import { nextInt, normalizeSeed, pickOne, rollDie, shuffle } from './rng';
 import type {
   ActiveCombat,
@@ -20,17 +22,31 @@ import type {
   CharacterId,
   ClientAction,
   CombatRollBreakdown,
+  CutInEvent,
+  FortuneChoiceOption,
   GameState,
   LocalizedText,
   LogEntry,
   MobEntity,
   PlayerState,
+  RouletteOutcomeId,
 } from './types';
+import type { FortuneTarotDef } from './data/roulette';
 
 export const LEVEL_UP_COSTS = [0, 15, 30, 50] as const;
 export const MAX_HAND_SIZE = 5;
 
 const ALL_CARD_IDS: CardId[] = CARD_LIST.map((c) => c.id);
+const RARE_GIFT_CARD_IDS: CardId[] = [
+  'star_warp',
+  'precision_dice',
+  'dash_double',
+  'atk_boost_3',
+  'def_boost_3',
+  'coin_heist',
+  'smoke_escape',
+  'draw_feast',
+];
 const MAX_LOG_ENTRIES = 300;
 const BOSS_DEFEAT_MARKER_EN = 'defeated Leather-Jacket Jensen';
 
@@ -89,6 +105,27 @@ function getActivePlayer(state: GameState): PlayerState {
 
 function getLiveRivals(state: GameState, playerId: string): PlayerState[] {
   return state.players.filter((p) => p.id !== playerId && !p.isKo);
+}
+
+function emitCutIn(
+  state: GameState,
+  kind: CutInEvent['kind'],
+  actorId: string,
+  headline: LocalizedText,
+  subline: LocalizedText,
+  accentColor: string,
+  targetId?: string
+): void {
+  const seq = (state.lastCutIn?.seq ?? 0) + 1;
+  state.lastCutIn = {
+    seq,
+    kind,
+    actorId,
+    targetId,
+    headline,
+    subline,
+    accentColor,
+  };
 }
 
 function pushLog(
@@ -232,6 +269,10 @@ function finishGame(state: GameState, explicitWinnerId?: string): void {
   state.pendingDuel = null;
   state.pendingShop = null;
   state.pendingTarget = null;
+  state.pendingRoulette = null;
+  state.pendingFortune = null;
+  state.pendingGiftBox = null;
+  state.statusBanner = null;
   state.activeCombat = null;
 
   const winner = state.winnerId ? getPlayer(state, state.winnerId) : undefined;
@@ -265,6 +306,11 @@ export function createInitialGameState(config: InitialGameConfig): GameState {
     pendingDuel: null,
     pendingShop: null,
     pendingTarget: null,
+    pendingRoulette: null,
+    pendingFortune: null,
+    pendingGiftBox: null,
+    lastCutIn: null,
+    statusBanner: null,
     activeCombat: null,
     bossSpawned: false,
     winnerId: null,
@@ -325,6 +371,7 @@ export function createInitialGameState(config: InitialGameConfig): GameState {
       levelUpDiscountPct: 0,
       hasUsedSkillThisTurn: false,
       hasPlayedActionCardThisTurn: false,
+      extraTurnQueued: false,
       stats: {
         duelsWon: 0,
         koCount: 0,
@@ -349,6 +396,16 @@ export function createInitialGameState(config: InitialGameConfig): GameState {
 
 export function getActorPlayerIdForPhase(state: GameState): string | null {
   if (state.phase === 'game_over') return null;
+
+  if (state.phase === 'roulette' && state.pendingRoulette) {
+    return state.pendingRoulette.playerId;
+  }
+  if (state.phase === 'fortune' && state.pendingFortune) {
+    return state.pendingFortune.playerId;
+  }
+  if (state.phase === 'gift_box' && state.pendingGiftBox) {
+    return state.pendingGiftBox.playerId;
+  }
 
   if (state.phase === 'combat' && state.activeCombat) {
     const combat = state.activeCombat;
@@ -503,6 +560,9 @@ function startPlayerCombat(
   state.pendingDuel = null;
   state.pendingShop = null;
   state.pendingTarget = null;
+  state.pendingRoulette = null;
+  state.pendingFortune = null;
+  state.pendingGiftBox = null;
   state.activeCombat = {
     id: `combat-${state.turn}-${state.actionSeq}`,
     attackerId: attacker.id,
@@ -517,6 +577,49 @@ function startPlayerCombat(
     cardsRewarded: 0,
     summary: { 'zh-TW': '', en: '', ja: '' },
   };
+
+  if (defenderIsMob) {
+    const mob = getMob(state, defenderId);
+    if (mob?.isBoss) {
+      emitCutIn(
+        state,
+        'boss',
+        mob.id,
+        {
+          'zh-TW': 'BOSS 激戰！',
+          en: 'BOSS CLASH!',
+          ja: 'ボス激突！',
+        },
+        {
+          'zh-TW': `${attacker.name} 迎戰黑皮衣老黃！`,
+          en: `${attacker.name} challenges Leather-Jacket Jensen!`,
+          ja: `${attacker.name} が革ジャン黄CEOに挑む！`,
+        },
+        '#22c55e',
+        attacker.id
+      );
+    }
+  } else {
+    const defender = getPlayer(state, defenderId);
+    const atkChar = getCharacterDef(attacker.characterId);
+    emitCutIn(
+      state,
+      'duel',
+      attacker.id,
+      {
+        'zh-TW': '星穹決鬥！',
+        en: 'FIGHT!',
+        ja: '決闘開始！',
+      },
+      {
+        'zh-TW': `${attacker.name} VS ${defender?.name ?? '對手'}`,
+        en: `${attacker.name} VS ${defender?.name ?? 'Rival'}`,
+        ja: `${attacker.name} VS ${defender?.name ?? 'ライバル'}`,
+      },
+      atkChar.accentColor,
+      defenderId
+    );
+  }
 }
 
 function startBossAmbushCombat(
@@ -548,6 +651,9 @@ function startBossAmbushCombat(
   state.pendingDuel = null;
   state.pendingShop = null;
   state.pendingTarget = null;
+  state.pendingRoulette = null;
+  state.pendingFortune = null;
+  state.pendingGiftBox = null;
   state.activeCombat = {
     id: `combat-boss-${state.turn}-${state.actionSeq}`,
     attackerId: boss.id,
@@ -563,6 +669,23 @@ function startBossAmbushCombat(
     cardsRewarded: 0,
     summary: { 'zh-TW': '', en: '', ja: '' },
   };
+  emitCutIn(
+    state,
+    'boss',
+    boss.id,
+    {
+      'zh-TW': '老黃突襲！',
+      en: 'BOSS AMBUSH!',
+      ja: 'ボス強襲！',
+    },
+    {
+      'zh-TW': `黑皮衣老黃鎖定 ${victim.name}（攻擊骰 ${total}）！`,
+      en: `Leather-Jacket Jensen ambushes ${victim.name} (ATK ${total})!`,
+      ja: `革ジャン黄CEOが ${victim.name} を強襲（攻撃 ${total}）！`,
+    },
+    '#22c55e',
+    victim.id
+  );
   pushLog(state, 'boss', {
     'zh-TW': `🔥 ${boss.name['zh-TW']} 追上了 ${victim.name}，發起 BOSS 突襲（攻擊骰 ${total}）！`,
     en: `🔥 ${boss.name.en} caught ${victim.name} in a Boss Ambush (ATK roll ${total})!`,
@@ -626,12 +749,31 @@ function processRoundEndWorldEvents(state: GameState): boolean {
   let boss = state.mobs.find((m) => m.isBoss);
   if (!boss) {
     if (!state.bossSpawned && state.turn >= 10) {
-      const spawnTileId = state.players.some((p) => p.tileId === 28) ? 31 : 28;
+      const spawnTileId =
+        BOSS_SPAWN_TILE_IDS.find((id) => !state.players.some((p) => p.tileId === id)) ??
+        BOSS_SPAWN_TILE_IDS[0];
       boss = createMob(state, 'boss_jensen', spawnTileId, 0);
       const target = pickRichestLivePlayer(state, boss.tileId);
       boss.targetPlayerId = target?.id;
       state.mobs.push(boss);
       state.bossSpawned = true;
+      emitCutIn(
+        state,
+        'boss',
+        boss.id,
+        {
+          'zh-TW': '老黃來襲！',
+          en: 'BOSS ALERT!',
+          ja: 'ボス降臨！',
+        },
+        {
+          'zh-TW': `黑皮衣老黃降臨中央天橋廣場（HP ${boss.maxHp}）！`,
+          en: `Leather-Jacket Jensen descends onto the Sky-Plaza (HP ${boss.maxHp})!`,
+          ja: `革ジャン黄CEOが中央スカイ広場に降臨（HP ${boss.maxHp}）！`,
+        },
+        '#22c55e',
+        target?.id
+      );
       pushLog(state, 'boss', {
         'zh-TW': `🚨 BOSS 降臨！黑皮衣老黃現身中央星光廣場（HP ${boss.maxHp}），鎖定最富有玩家！`,
         en: `🚨 BOSS ALERT! Leather-Jacket Jensen enters the board (HP ${boss.maxHp}), hunting the richest player!`,
@@ -644,11 +786,30 @@ function processRoundEndWorldEvents(state: GameState): boolean {
       if (defeats.length > 0) {
         const lastDefeatTurn = defeats[defeats.length - 1].turn;
         if (state.turn >= lastDefeatTurn + 5) {
-          const spawnTileId = state.players.some((p) => p.tileId === 28) ? 31 : 28;
+          const spawnTileId =
+            BOSS_SPAWN_TILE_IDS.find((id) => !state.players.some((p) => p.tileId === id)) ??
+            BOSS_SPAWN_TILE_IDS[0];
           boss = createMob(state, 'boss_jensen', spawnTileId, defeats.length * 2);
           const target = pickRichestLivePlayer(state, boss.tileId);
           boss.targetPlayerId = target?.id;
           state.mobs.push(boss);
+          emitCutIn(
+            state,
+            'boss',
+            boss.id,
+            {
+              'zh-TW': '老黃強化重生！',
+              en: 'BOSS RESPAWN!',
+              ja: 'ボス強化復活！',
+            },
+            {
+              'zh-TW': `黑皮衣老黃攜更強算力回歸（HP ${boss.maxHp}）！`,
+              en: `Leather-Jacket Jensen returns stronger (HP ${boss.maxHp})!`,
+              ja: `革ジャン黄CEOがさらに強化されて復活（HP ${boss.maxHp}）！`,
+            },
+            '#22c55e',
+            target?.id
+          );
           pushLog(state, 'boss', {
             'zh-TW': `🚨 黑皮衣老黃攜更強算力重生（HP ${boss.maxHp}）！`,
             en: `🚨 Leather-Jacket Jensen respawned stronger than ever (HP ${boss.maxHp})!`,
@@ -693,7 +854,35 @@ function advanceToNextTurn(state: GameState): void {
   state.pendingDuel = null;
   state.pendingShop = null;
   state.pendingTarget = null;
+  state.pendingRoulette = null;
+  state.pendingFortune = null;
+  state.pendingGiftBox = null;
+  state.statusBanner = null;
   state.activeCombat = null;
+
+  // Check if active player earned a bonus turn (e.g., Fortune Roulette extra_roll)
+  const currentPlayer = getActivePlayer(state);
+  if (currentPlayer && currentPlayer.extraTurnQueued && !currentPlayer.isKo) {
+    currentPlayer.extraTurnQueued = false;
+    currentPlayer.hasUsedSkillThisTurn = false;
+    currentPlayer.hasPlayedActionCardThisTurn = false;
+    currentPlayer.tempAtkBonus = 0;
+    currentPlayer.bonusWinSteal = 0;
+    currentPlayer.extraRollDice = 0;
+    currentPlayer.fixedMoveValue = null;
+    state.phase = 'turn_start';
+    state.statusBanner = {
+      'zh-TW': `🎲 【${currentPlayer.name}】命運恩賜：再獲得一個額外回合！`,
+      en: `🎲 【${currentPlayer.name}】Bonus Turn Activated!`,
+      ja: `🎲 【${currentPlayer.name}】追加ターン発動！`,
+    };
+    pushLog(state, 'event', {
+      'zh-TW': `🎲 ${currentPlayer.name} 觸發命運恩賜，連續進行一個額外回合！`,
+      en: `🎲 ${currentPlayer.name} takes a Bonus Turn!`,
+      ja: `🎲 ${currentPlayer.name} が追加ターンを獲得！`,
+    });
+    return;
+  }
 
   const nextIndex = (state.activePlayerIndex + 1) % state.players.length;
   const wrappedRound = nextIndex === 0;
@@ -933,6 +1122,166 @@ function resolveLandingTile(state: GameState, player: PlayerState): void {
       };
       return;
     }
+    case 'roulette': {
+      state.phase = 'roulette';
+      state.pendingRoulette = {
+        playerId: player.id,
+        tileId: player.tileId,
+        spun: false,
+        outcomeIndex: null,
+        outcomeId: null,
+        resultText: null,
+      };
+      state.statusBanner = {
+        'zh-TW': `【${player.name}】命運大輪盤啟動！`,
+        en: `【${player.name}】Spinning Fortune Wheel...`,
+        ja: `【${player.name}】運命ルーレット起動！`,
+      };
+      pushLog(state, 'event', {
+        'zh-TW': `🎡 ${player.name} 踏上命運大輪盤，準備轉動命運！`,
+        en: `🎡 ${player.name} landed on the Fortune Roulette wheel!`,
+        ja: `🎡 ${player.name} が運命ルーレットに停車！`,
+      });
+      return;
+    }
+    case 'fortune': {
+      const tarot = pickOne(state, FORTUNE_TAROT_DECK);
+      const pair = pickOne(state, FORTUNE_EVENT_PAIRS);
+      state.phase = 'fortune';
+      state.pendingFortune = {
+        playerId: player.id,
+        tileId: player.tileId,
+        hostKey: pair.hostKey,
+        eventTitle: pair.eventTitle,
+        grade: tarot.grade,
+        tarotName: tarot.tarotName,
+        effectText: tarot.effectText,
+        icon: tarot.icon,
+        color: tarot.color,
+        options: [pair.options[0], pair.options[1]],
+        chosenIndex: null,
+      };
+      state.statusBanner = {
+        'zh-TW': `【${player.name}】占卜中...`,
+        en: `【${player.name}】Fortunetelling...`,
+        ja: `【${player.name}】占い中...`,
+      };
+      pushLog(state, 'event', {
+        'zh-TW': `🔮 ${player.name} 抵達占卜塔羅台，面臨命運二選一！`,
+        en: `🔮 ${player.name} reached the Fortune Deck — choosing fate!`,
+        ja: `🔮 ${player.name} が占いデッキに到達、運命の二択！`,
+      });
+      return;
+    }
+    case 'gift': {
+      const roll = nextInt(state, 1, 100);
+      state.phase = 'gift_box';
+      state.statusBanner = {
+        'zh-TW': `【${player.name}】開啟派對禮物箱！`,
+        en: `【${player.name}】Opening Party Gift Box!`,
+        ja: `【${player.name}】パーティギフト開封！`,
+      };
+
+      if (roll <= 45) {
+        const coinsGain = nextInt(state, 10, 16);
+        player.coins += coinsGain;
+        player.stats.coinsEarned += coinsGain;
+        state.pendingGiftBox = {
+          playerId: player.id,
+          tileId: player.tileId,
+          rewardKind: 'coins',
+          coinsDelta: coinsGain,
+          hpDelta: 0,
+          title: {
+            'zh-TW': `🎁 豪華星幣禮盒 (+${coinsGain} 幣)`,
+            en: `🎁 Star Coin Jackpot (+${coinsGain} Coins)`,
+            ja: `🎁 豪華コインギフト (+${coinsGain} コイン)`,
+          },
+          description: {
+            'zh-TW': `彩帶炸開！${player.name} 開出閃亮亮 +${coinsGain} 星幣！`,
+            en: `Confetti pop! ${player.name} unwrapped +${coinsGain} shining coins!`,
+            ja: `紙吹雪が舞う！${player.name} は +${coinsGain} コイン獲得！`,
+          },
+        };
+        pushLog(state, 'coin', {
+          'zh-TW': `🎁 ${player.name} 開啟派對禮物箱，獲得 +${coinsGain} 星幣！`,
+          en: `🎁 ${player.name} opened a Party Gift Box and won +${coinsGain} coins!`,
+          ja: `🎁 ${player.name} がギフト箱から +${coinsGain} コイン獲得！`,
+        });
+      } else if (roll <= 85) {
+        const rareCardId = pickOne(state, RARE_GIFT_CARD_IDS);
+        const cardDef = getCardDef(rareCardId);
+        const hasSpace = player.hand.length < getMaxHandSize(player);
+        let coinsDelta = 0;
+        if (hasSpace) {
+          player.hand.push(rareCardId);
+        } else {
+          coinsDelta = 10;
+          player.coins += coinsDelta;
+          player.stats.coinsEarned += coinsDelta;
+        }
+        state.pendingGiftBox = {
+          playerId: player.id,
+          tileId: player.tileId,
+          rewardKind: 'card',
+          coinsDelta,
+          cardId: rareCardId,
+          hpDelta: 0,
+          title: {
+            'zh-TW': `🎁 稀有戰術卡禮盒：【${cardDef.name['zh-TW']}】`,
+            en: `🎁 Rare Tactical Card: [${cardDef.name.en}]`,
+            ja: `🎁 レア戦術カード：【${cardDef.name.ja}】`,
+          },
+          description: hasSpace
+            ? {
+                'zh-TW': `${player.name} 免費入手稀有卡【${cardDef.name['zh-TW']}】！`,
+                en: `${player.name} received a free rare [${cardDef.name.en}] card!`,
+                ja: `${player.name} がレアカード【${cardDef.name.ja}】を無料獲得！`,
+              }
+            : {
+                'zh-TW': `手牌已滿，稀有卡【${cardDef.name['zh-TW']}】自動折現為 +10 星幣！`,
+                en: `Hand full — [${cardDef.name.en}] converted into +10 bonus coins!`,
+                ja: `手札上限のため【${cardDef.name.ja}】は +10 コインに換金！`,
+              },
+        };
+        pushLog(state, 'event', {
+          'zh-TW': hasSpace
+            ? `🎁 ${player.name} 開啟派對禮物箱，抽中稀有卡【${cardDef.name['zh-TW']}】！`
+            : `🎁 ${player.name} 手牌已滿，禮物箱自動折現 +10 星幣！`,
+          en: hasSpace
+            ? `🎁 ${player.name} unwrapped a rare [${cardDef.name.en}] card from the Gift Box!`
+            : `🎁 ${player.name}'s hand was full — Gift Box paid +10 coins!`,
+          ja: hasSpace
+            ? `🎁 ${player.name} がギフト箱から【${cardDef.name.ja}】を獲得！`
+            : `🎁 ${player.name} は手札満杯のため +10 コイン獲得！`,
+        });
+      } else {
+        const res = applyDamageToPlayer(player, 2);
+        state.pendingGiftBox = {
+          playerId: player.id,
+          tileId: player.tileId,
+          rewardKind: 'funny_bomb',
+          coinsDelta: 0,
+          hpDelta: -2,
+          title: {
+            'zh-TW': '🤡 驚嚇彈簧炸彈！(-2 HP)',
+            en: '🤡 Jack-in-the-Box Bomb! (-2 HP)',
+            ja: '🤡 びっくり爆弾箱！(-2 HP)',
+          },
+          description: {
+            'zh-TW': `砰！盒裡跳出一顆卡通炸彈，${player.name} 被炸飛 -2 HP${res.ko ? '並慘遭擊倒！' : '！'}`,
+            en: `BOING! A cartoon bomb popped out — ${player.name} took -2 HP${res.ko ? ' (KO!)' : '!'}`,
+            ja: `ボーン！びっくり爆弾が飛び出し ${player.name} に -2 HP${res.ko ? '（KO！）' : '！'}`,
+          },
+        };
+        pushLog(state, 'combat', {
+          'zh-TW': `🤡 ${player.name} 開到驚嚇炸彈禮物箱，受到 2 點傷害${res.ko ? '並被擊倒！' : '！'}`,
+          en: `🤡 ${player.name} opened a Jack-in-the-Box Bomb for 2 damage${res.ko ? ' (KO!)' : '!'}`,
+          ja: `🤡 ${player.name} がびっくり爆弾箱を引き2ダメージ${res.ko ? '・KO！' : '！'}`,
+        });
+      }
+      return;
+    }
   }
 }
 
@@ -975,6 +1324,24 @@ function checkPostHomeTriggers(state: GameState, player: PlayerState): void {
       tileId: player.tileId,
       stepsRemaining: state.stepsRemaining,
     };
+    const atkChar = getCharacterDef(player.characterId);
+    emitCutIn(
+      state,
+      'duel',
+      player.id,
+      {
+        'zh-TW': '狹路相逢！',
+        en: 'FIGHT!',
+        ja: '戦い！',
+      },
+      {
+        'zh-TW': `${player.name} 遇上 ${target.name} — 要開打嗎？`,
+        en: `${player.name} met ${target.name} — Attack or Let Go?`,
+        ja: `${player.name} が ${target.name} と遭遇 — 決闘する？`,
+      },
+      atkChar.accentColor,
+      target.id
+    );
     return;
   }
   checkPostDuelTriggers(state, player);
@@ -1190,6 +1557,18 @@ function handleUseSkill(
       player.hasUsedSkillThisTurn = true;
       state.phase = 'turn_start';
       state.pendingTarget = null;
+      emitCutIn(
+        state,
+        'skill',
+        player.id,
+        charDef.activeSkillName,
+        {
+          'zh-TW': `${player.name} 發動奧義（${action.mode === 'fixed' ? `精準 ${player.fixedMoveValue} 步` : '2d6 衝刺'}）！`,
+          en: `${player.name} activates ${charDef.activeSkillName.en}!`,
+          ja: `${player.name} の必殺【${charDef.activeSkillName.ja}】発動！`,
+        },
+        charDef.accentColor
+      );
       pushLog(state, 'skill', {
         'zh-TW': `🌟 ${player.name} 發動【雙子星躍遷】(${action.mode === 'fixed' ? `指定 ${player.fixedMoveValue} 步` : '2d6 衝刺'}) 並抽 1 張牌！`,
         en: `🌟 ${player.name} used [Gemini Leap] (${action.mode === 'fixed' ? `exact ${player.fixedMoveValue}` : '2d6 dash'}) and drew 1 card!`,
@@ -1205,6 +1584,18 @@ function handleUseSkill(
       player.hasUsedSkillThisTurn = true;
       state.phase = 'turn_start';
       state.pendingTarget = null;
+      emitCutIn(
+        state,
+        'skill',
+        player.id,
+        charDef.activeSkillName,
+        {
+          'zh-TW': `${player.name} 白龍熾焰燃起：ATK +2 & 勝場 +5 幣！`,
+          en: `${player.name} ignites +2 ATK & +5 bonus steal!`,
+          ja: `${player.name} の白龍熾焔：ATK+2＆+5コイン強奪！`,
+        },
+        charDef.accentColor
+      );
       pushLog(state, 'skill', {
         'zh-TW': `🐉 ${player.name} 發動【白龍熾焰】：本回合 ATK +2，勝場額外搶 +5 星幣！`,
         en: `🐉 ${player.name} used [Ivory Dragon Flame]: +2 ATK this turn & +5 bonus steal on duel win!`,
@@ -1236,6 +1627,19 @@ function handleUseSkill(
       player.hasUsedSkillThisTurn = true;
       state.phase = 'turn_start';
       state.pendingTarget = null;
+      emitCutIn(
+        state,
+        'skill',
+        player.id,
+        charDef.activeSkillName,
+        {
+          'zh-TW': `${player.name} 展開聖典結界 +3 護盾！`,
+          en: `${player.name} raises Constitutional Ward (+3 Shield)!`,
+          ja: `${player.name} が聖典結界（シールド+3）展開！`,
+        },
+        charDef.accentColor,
+        target?.id
+      );
       pushLog(state, 'skill', {
         'zh-TW': `✝️ ${player.name} 發動【聖典結界】：獲得 +3 護盾${discarded && target ? `，並棄掉 ${target.name} 1 張牌` : ''}！`,
         en: `✝️ ${player.name} used [Constitutional Ward]: +3 Shield${discarded && target ? ` & discarded 1 card from ${target.name}` : ''}!`,
@@ -1263,6 +1667,20 @@ function handleUseSkill(
       player.hasUsedSkillThisTurn = true;
       state.phase = 'turn_start';
       state.pendingTarget = null;
+
+      emitCutIn(
+        state,
+        'skill',
+        player.id,
+        charDef.activeSkillName,
+        {
+          'zh-TW': `${player.name} 鎖定 ${target.name} 發動毒舌反擊！`,
+          en: `${player.name} targets ${target.name} with Venom Retort!`,
+          ja: `${player.name} が ${target.name} に毒舌カウンター発動！`,
+        },
+        charDef.accentColor,
+        target.id
+      );
 
       if (action.mode === 'swap') {
         const tmp = player.tileId;
@@ -1295,6 +1713,18 @@ function handleUseSkill(
       player.hasUsedSkillThisTurn = true;
       state.phase = 'turn_start';
       state.pendingTarget = null;
+      emitCutIn(
+        state,
+        'skill',
+        player.id,
+        charDef.activeSkillName,
+        {
+          'zh-TW': `${player.name} 極致省算：+8 幣 & 升星 -25%！`,
+          en: `${player.name} activates Frugal Compute (+8 Coins & -25% Level-Up)!`,
+          ja: `${player.name} の極致省算：+8コイン＆25%割引！`,
+        },
+        charDef.accentColor
+      );
       pushLog(state, 'skill', {
         'zh-TW': `🐳 ${player.name} 發動【極致省算】：立刻 +8 星幣，下次升星費用 -25%！`,
         en: `🐳 ${player.name} used [Frugal Compute]: +8 coins & -25% next Level-Up cost!`,
@@ -1536,6 +1966,327 @@ function handlePlayCard(
   }
 }
 
+function applyFortuneOptionEffect(
+  state: GameState,
+  player: PlayerState,
+  option: FortuneChoiceOption
+): void {
+  const coinsDelta = option.coinsDelta ?? 0;
+  const hpDelta = option.hpDelta ?? 0;
+  const shieldDelta = option.shieldDelta ?? 0;
+  const drawCount = option.drawCards ?? 0;
+
+  if (coinsDelta > 0) {
+    player.coins += coinsDelta;
+    player.stats.coinsEarned += coinsDelta;
+  } else if (coinsDelta < 0) {
+    player.coins = Math.max(0, player.coins + coinsDelta);
+  }
+
+  if (shieldDelta > 0) {
+    player.shield += shieldDelta;
+  }
+
+  if (drawCount > 0) {
+    drawCards(state, player, drawCount);
+  }
+
+  let koTriggered = false;
+  if (hpDelta > 0) {
+    player.hp = Math.min(player.maxHp, player.hp + hpDelta);
+  } else if (hpDelta < 0) {
+    const res = applyDamageToPlayer(player, -hpDelta);
+    koTriggered = res.ko;
+  }
+
+  if (option.omen === 'risk' || coinsDelta >= 15) {
+    emitCutIn(
+      state,
+      'fortune',
+      player.id,
+      option.title,
+      {
+        'zh-TW': `${player.name} 選擇【${option.badge['zh-TW']}】！`,
+        en: `${player.name} chose [${option.badge.en}]!`,
+        ja: `${player.name} が【${option.badge.ja}】を選択！`,
+      },
+      option.color
+    );
+  }
+
+  pushLog(state, koTriggered ? 'combat' : 'event', {
+    'zh-TW': `🔮 ${player.name} 占卜選擇【${option.title['zh-TW']}】（${option.badge['zh-TW']}）${koTriggered ? '，反噬遭擊倒！' : '！'}`,
+    en: `🔮 ${player.name} chose [${option.title.en}] (${option.badge.en})${koTriggered ? ' and was KO’d!' : '!'}`,
+    ja: `🔮 ${player.name} は【${option.title.ja}】（${option.badge.ja}）を選択${koTriggered ? '・KO！' : '！'}`,
+  });
+}
+
+function applyTarotFallbackEffect(
+  state: GameState,
+  player: PlayerState,
+  tarot: FortuneTarotDef
+): void {
+  if (tarot.coinsDelta > 0) {
+    player.coins += tarot.coinsDelta;
+    player.stats.coinsEarned += tarot.coinsDelta;
+  } else if (tarot.coinsDelta < 0) {
+    player.coins = Math.max(0, player.coins + tarot.coinsDelta);
+  }
+  if (tarot.shieldDelta > 0) {
+    player.shield += tarot.shieldDelta;
+  }
+  if (tarot.drawCards > 0) {
+    drawCards(state, player, tarot.drawCards);
+  }
+  if (tarot.cleansePenalty) {
+    player.movePenalty = 0;
+  }
+  if (tarot.movePenalty > 0) {
+    player.movePenalty += tarot.movePenalty;
+  }
+  if (tarot.hpDelta > 0) {
+    player.hp = Math.min(player.maxHp, player.hp + tarot.hpDelta);
+  } else if (tarot.hpDelta < 0) {
+    applyDamageToPlayer(player, -tarot.hpDelta);
+  }
+  if (tarot.grade === 'daikichi' || tarot.grade === 'daikyo') {
+    emitCutIn(
+      state,
+      'fortune',
+      player.id,
+      tarot.tarotName,
+      tarot.effectText,
+      tarot.color
+    );
+  }
+  pushLog(state, 'event', {
+    'zh-TW': `🔮 ${player.name} 占卜翻開【${tarot.tarotName['zh-TW']}】：${tarot.effectText['zh-TW']}`,
+    en: `🔮 ${player.name} drew [${tarot.tarotName.en}]: ${tarot.effectText.en}`,
+    ja: `🔮 ${player.name} の占い【${tarot.tarotName.ja}】：${tarot.effectText.ja}`,
+  });
+}
+
+function executeRouletteOutcome(
+  state: GameState,
+  player: PlayerState,
+  outcomeId: RouletteOutcomeId
+): LocalizedText {
+  switch (outcomeId) {
+    case 'jackpot_25': {
+      player.coins += 25;
+      player.stats.coinsEarned += 25;
+      emitCutIn(
+        state,
+        'roulette',
+        player.id,
+        {
+          'zh-TW': '命運頭獎 +25！',
+          en: 'JACKPOT +25!',
+          ja: '大当たり +25！',
+        },
+        {
+          'zh-TW': `${player.name} 轉出星穹大頭獎，狂賺 +25 星幣！`,
+          en: `${player.name} hit the Fortune Jackpot for +25 coins!`,
+          ja: `${player.name} がジャックポットで+25コイン獲得！`,
+        },
+        '#facc15'
+      );
+      return {
+        'zh-TW': `💎 命運大輪盤【頭獎】：${player.name} 狂賺 +25 星幣！`,
+        en: `💎 Fortune Roulette [Jackpot]: ${player.name} won +25 coins!`,
+        ja: `💎 ルーレット【大当たり】：${player.name} が+25コイン獲得！`,
+      };
+    }
+
+    case 'swap_leader': {
+      const others = state.players.filter((p) => p.id !== player.id);
+      const leader = [...others].sort(
+        (a, b) => b.level - a.level || b.coins - a.coins || a.seatIndex - b.seatIndex
+      )[0];
+      if (leader) {
+        const tmp = player.tileId;
+        player.tileId = leader.tileId;
+        leader.tileId = tmp;
+        return {
+          'zh-TW': `🔀 命運大輪盤【榜首換位】：${player.name} 與第 1 名對手 ${leader.name} 強制互換位置！`,
+          en: `🔀 Fortune Roulette [Swap Leader]: ${player.name} swapped tiles with leader ${leader.name}!`,
+          ja: `🔀 ルーレット【首位スワップ】：${player.name} が ${leader.name} と位置交換！`,
+        };
+      }
+      return {
+        'zh-TW': `🔀 命運大輪盤【榜首換位】：場上無人可換！`,
+        en: `🔀 Fortune Roulette [Swap Leader]: No rival available to swap!`,
+        ja: `🔀 ルーレット【首位スワップ】：交換対象なし！`,
+      };
+    }
+
+    case 'robin_hood': {
+      const totalCoins = state.players.reduce((sum, p) => sum + p.coins, 0);
+      const share = Math.floor(totalCoins / state.players.length);
+      const remainder = totalCoins % state.players.length;
+      for (const p of state.players) {
+        p.coins = share + (p.id === player.id ? remainder : 0);
+      }
+      emitCutIn(
+        state,
+        'roulette',
+        player.id,
+        {
+          'zh-TW': '全員徵稅均富！',
+          en: 'ROBIN HOOD TAX!',
+          ja: '全員均等分配！',
+        },
+        {
+          'zh-TW': `全員星幣平均分配，每人持有 ${share} 星幣！`,
+          en: `All coins redistributed evenly (${share} coins each)!`,
+          ja: `全員のコインを均等分配（1人${share}コイン）！`,
+        },
+        '#34d399'
+      );
+      return {
+        'zh-TW': `⚖️ 命運大輪盤【均富徵稅】：全場星幣平均分配，每人 ${share} 星幣！`,
+        en: `⚖️ Fortune Roulette [Robin Hood]: Everyone’s coins redistributed to ${share} each!`,
+        ja: `⚖️ ルーレット【均等分配】：全員のコインが${share}コインに再分配！`,
+      };
+    }
+
+    case 'card_rain_3': {
+      const drawn = drawCards(state, player, 3);
+      if (drawn.length === 0) {
+        player.coins += 6;
+        player.stats.coinsEarned += 6;
+        return {
+          'zh-TW': `🃏 命運大輪盤【天降 3 卡】：${player.name} 手牌已滿，改領 +6 星幣！`,
+          en: `🃏 Fortune Roulette [Card Rain]: Hand full — ${player.name} got +6 bonus coins!`,
+          ja: `🃏 ルーレット【カード雨】：手札満杯のため+6コイン獲得！`,
+        };
+      }
+      return {
+        'zh-TW': `🃏 命運大輪盤【天降 3 卡】：${player.name} 免費獲得 ${drawn.length} 張戰術卡！`,
+        en: `🃏 Fortune Roulette [Card Rain]: ${player.name} drew ${drawn.length} tactical card(s)!`,
+        ja: `🃏 ルーレット【カード雨】：${player.name} が${drawn.length}枚ドロー！`,
+      };
+    }
+
+    case 'summon_jensen': {
+      const rivals = getLiveRivals(state, player.id);
+      const target =
+        [...rivals].sort((a, b) => b.coins - a.coins || b.level - a.level)[0] ??
+        pickRichestLivePlayer(state, player.tileId);
+      const destTileId = target ? target.tileId : BOSS_SPAWN_TILE_IDS[0];
+      let boss = state.mobs.find((m) => m.isBoss);
+      if (boss) {
+        boss.tileId = destTileId;
+        boss.targetPlayerId = target?.id;
+      } else {
+        boss = createMob(state, 'boss_jensen', destTileId, 0);
+        boss.targetPlayerId = target?.id;
+        state.mobs.push(boss);
+        state.bossSpawned = true;
+      }
+      emitCutIn(
+        state,
+        'roulette',
+        boss.id,
+        {
+          'zh-TW': '召喚黑皮衣老黃！',
+          en: 'JENSEN SUMMONED!',
+          ja: '革ジャン黄CEO召喚！',
+        },
+        {
+          'zh-TW': `黑皮衣老黃空降至 ${target?.name ?? '中央廣場'}（#${destTileId}）身邊！`,
+          en: `Leather-Jacket Jensen warped straight to ${target?.name ?? 'Sky-Plaza'} (#${destTileId})!`,
+          ja: `革ジャン黄CEOが ${target?.name ?? '中央広場'}（#${destTileId}）に緊急転送！`,
+        },
+        '#22c55e',
+        target?.id
+      );
+      return {
+        'zh-TW': `🧥 命運大輪盤【召喚老黃】：黑皮衣老黃空降至 ${target?.name ?? '場上'} 身邊（#${destTileId}）！`,
+        en: `🧥 Fortune Roulette [Summon Jensen]: Boss Jensen warped onto ${target?.name ?? 'the board'} (#${destTileId})!`,
+        ja: `🧥 ルーレット【黄CEO召喚】：革ジャン黄CEOが ${target?.name ?? 'ボード'}（#${destTileId}）に降臨！`,
+      };
+    }
+
+    case 'meteor_all': {
+      const rivals = getLiveRivals(state, player.id);
+      let koCount = 0;
+      for (const rival of rivals) {
+        const res = applyDamageToPlayer(rival, 2, player);
+        if (res.ko) {
+          koCount += 1;
+          player.stats.duelsWon += 1;
+        }
+      }
+      return {
+        'zh-TW': `☄️ 命運大輪盤【星穹隕石雨】：全場 ${rivals.length} 名對手遭受 2 點傷害${koCount > 0 ? `（擊倒 ${koCount} 人！）` : '！'}`,
+        en: `☄️ Fortune Roulette [Meteor Rain]: ${rivals.length} rival(s) hit for 2 damage${koCount > 0 ? ` (${koCount} KO!)` : '!'}`,
+        ja: `☄️ ルーレット【メテオレイン】：全ライバルに2ダメージ${koCount > 0 ? `（${koCount}名KO！）` : '！'}`,
+      };
+    }
+
+    case 'aegis_shield': {
+      player.shield += 4;
+      return {
+        'zh-TW': `🛡️ 命運大輪盤【無敵星盾】：${player.name} 獲得 +4 護盾！`,
+        en: `🛡️ Fortune Roulette [Aegis +4]: ${player.name} gained +4 Shield!`,
+        ja: `🛡️ ルーレット【聖盾】：${player.name} がシールド+4獲得！`,
+      };
+    }
+
+    case 'extra_roll': {
+      player.extraTurnQueued = true;
+      return {
+        'zh-TW': `🎲 命運大輪盤【命運再一輪】：${player.name} 本回合結束後再獲得一個額外回合！`,
+        en: `🎲 Fortune Roulette [Extra Turn]: ${player.name} earned a bonus turn!`,
+        ja: `🎲 ルーレット【追加ターン】：${player.name} はもう1ターン連続行動！`,
+      };
+    }
+
+    case 'party_coins_12': {
+      player.coins += 14;
+      player.stats.coinsEarned += 14;
+      for (const other of state.players) {
+        if (other.id === player.id) continue;
+        other.coins += 4;
+        other.stats.coinsEarned += 4;
+      }
+      return {
+        'zh-TW': `🎉 命運大輪盤【派對灑幣】：${player.name} +14 星幣，其餘全員各 +4 星幣！`,
+        en: `🎉 Fortune Roulette [Party Coins]: ${player.name} +14 coins, everyone else +4!`,
+        ja: `🎉 ルーレット【コイン祭り】：${player.name} +14コイン、他全員+4コイン！`,
+      };
+    }
+
+    case 'trap_frenzy': {
+      const existingTrapTiles = new Set(state.traps.map((t) => t.tileId));
+      const preferred = BOARD_TILES.filter(
+        (t) => t.type !== 'home' && t.id !== player.tileId && !existingTrapTiles.has(t.id)
+      );
+      const fallback = BOARD_TILES.filter(
+        (t) => t.type !== 'home' && t.id !== player.tileId
+      );
+      const pool = shuffle(state, preferred.length >= 3 ? preferred : fallback).slice(0, 3);
+      pool.forEach((tile, idx) => {
+        const isBomb = idx % 2 === 0;
+        state.traps.push({
+          id: `trap-roulette-${state.turn}-${state.actionSeq}-${idx}`,
+          tileId: tile.id,
+          ownerPlayerId: player.id,
+          kind: isBomb ? 'bomb' : 'tax',
+          damage: isBomb ? 3 : undefined,
+          coinSteal: isBomb ? undefined : 10,
+        });
+      });
+      return {
+        'zh-TW': `💣 命運大輪盤【陷阱狂潮】：${player.name} 在棋盤隨機 ${pool.length} 格埋設了陷阱！`,
+        en: `💣 Fortune Roulette [Trap Frenzy]: ${player.name} planted ${pool.length} random traps across the board!`,
+        ja: `💣 ルーレット【トラップ乱舞】：ランダム${pool.length}マスにトラップを設置！`,
+      };
+    }
+  }
+}
+
 export function applyAction(
   inputState: GameState,
   playerId: string,
@@ -1613,6 +2364,7 @@ export function applyAction(
         return state;
       }
       state.actionSeq += 1;
+      state.statusBanner = null;
       let dice: number[];
       if (activePlayer.fixedMoveValue !== null) {
         dice = [activePlayer.fixedMoveValue];
@@ -1779,6 +2531,108 @@ export function applyAction(
       if (state.phase !== 'choose_shop' || activePlayer.id !== playerId) return state;
       state.actionSeq += 1;
       state.pendingShop = null;
+      advanceToNextTurn(state);
+      return state;
+    }
+
+    case 'spin_roulette': {
+      if (
+        state.phase !== 'roulette' ||
+        !state.pendingRoulette ||
+        state.pendingRoulette.spun ||
+        state.pendingRoulette.playerId !== playerId
+      ) {
+        return state;
+      }
+      state.actionSeq += 1;
+      const outcomeIndex = nextInt(state, 0, ROULETTE_SLICES.length - 1);
+      const slice = ROULETTE_SLICES[outcomeIndex];
+      const resultText = executeRouletteOutcome(state, activePlayer, slice.id);
+      state.pendingRoulette.spun = true;
+      state.pendingRoulette.outcomeIndex = outcomeIndex;
+      state.pendingRoulette.outcomeId = slice.id;
+      state.pendingRoulette.resultText = resultText;
+      state.statusBanner = {
+        'zh-TW': `【${activePlayer.name}】輪盤開出：${slice.icon} ${slice.label['zh-TW']}！`,
+        en: `【${activePlayer.name}】Roulette: ${slice.icon} ${slice.label.en}!`,
+        ja: `【${activePlayer.name}】ルーレット：${slice.icon} ${slice.label.ja}！`,
+      };
+      pushLog(state, 'event', resultText);
+      return state;
+    }
+
+    case 'acknowledge_roulette': {
+      if (
+        state.phase !== 'roulette' ||
+        !state.pendingRoulette ||
+        !state.pendingRoulette.spun ||
+        state.pendingRoulette.playerId !== playerId
+      ) {
+        return state;
+      }
+      state.actionSeq += 1;
+      state.pendingRoulette = null;
+      state.statusBanner = null;
+      advanceToNextTurn(state);
+      return state;
+    }
+
+    case 'choose_fortune': {
+      if (
+        state.phase !== 'fortune' ||
+        !state.pendingFortune ||
+        state.pendingFortune.playerId !== playerId ||
+        state.pendingFortune.chosenIndex !== null
+      ) {
+        return state;
+      }
+      const option = state.pendingFortune.options?.[action.optionIndex];
+      if (!option) return state;
+      state.actionSeq += 1;
+      applyFortuneOptionEffect(state, activePlayer, option);
+      state.pendingFortune.chosenIndex = action.optionIndex;
+      state.pendingFortune = null;
+      state.statusBanner = null;
+      advanceToNextTurn(state);
+      return state;
+    }
+
+    case 'acknowledge_fortune': {
+      if (
+        state.phase !== 'fortune' ||
+        !state.pendingFortune ||
+        state.pendingFortune.playerId !== playerId
+      ) {
+        return state;
+      }
+      state.actionSeq += 1;
+      if (state.pendingFortune.chosenIndex === null) {
+        const tarot = FORTUNE_TAROT_DECK.find(
+          (t) => t.tarotName.en === state.pendingFortune!.tarotName.en
+        );
+        if (tarot) {
+          applyTarotFallbackEffect(state, activePlayer, tarot);
+        } else if (state.pendingFortune.options?.[0]) {
+          applyFortuneOptionEffect(state, activePlayer, state.pendingFortune.options[0]);
+        }
+      }
+      state.pendingFortune = null;
+      state.statusBanner = null;
+      advanceToNextTurn(state);
+      return state;
+    }
+
+    case 'acknowledge_gift': {
+      if (
+        state.phase !== 'gift_box' ||
+        !state.pendingGiftBox ||
+        state.pendingGiftBox.playerId !== playerId
+      ) {
+        return state;
+      }
+      state.actionSeq += 1;
+      state.pendingGiftBox = null;
+      state.statusBanner = null;
       advanceToNextTurn(state);
       return state;
     }
