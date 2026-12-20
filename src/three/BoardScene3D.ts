@@ -10,6 +10,8 @@ import {
 } from 'postprocessing';
 import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { BOARD_TILES, BOARD_TILE_MAP } from '../../shared/data/board';
 import type { GameState, TileNode } from '../../shared/types';
 import {
@@ -18,6 +20,19 @@ import {
 } from './StandeeCharacter3D';
 import type { StandeeExpression } from '../systems/artAssets';
 import { ParticleSystem3D } from './ParticleSystem3D';
+import {
+  createArmillaryMonument,
+  createRoundedGiftBox,
+  createRoundedStarDie,
+  createTempleBillboard,
+  createTempleColumn,
+  createTempleLantern,
+  createWarpChalice,
+  type AnimatedArmillaryHandle,
+  type GiftBoxPalette,
+  type TempleLanternHandle,
+  type WarpChaliceHandle,
+} from './TempleProps3D';
 import {
   TILE_STYLE_MAP,
   createBoardTexturePack,
@@ -224,6 +239,8 @@ export class BoardScene3D {
   private camera: THREE.PerspectiveCamera;
   private controls: MapControls;
   private composer: EffectComposer | null = null;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private envMap: THREE.Texture | null = null;
   private textures: BoardTexturePack;
   private particles: ParticleSystem3D;
   private lastV2ArtRevision = 0;
@@ -252,7 +269,10 @@ export class BoardScene3D {
     phase: number;
     spin: number;
   }> = [];
-  private warpLightCones: THREE.Mesh[] = [];
+  private armillaryMonument: AnimatedArmillaryHandle | null = null;
+  private templeLanterns: TempleLanternHandle[] = [];
+  private warpChalices: WarpChaliceHandle[] = [];
+  private billboardTextures: THREE.CanvasTexture[] = [];
 
   // Dynamic gameplay layers
   private actorsGroup = new THREE.Group();
@@ -306,7 +326,7 @@ export class BoardScene3D {
 
   // Shared geometries
   private sharedShadowGeo = new THREE.PlaneGeometry(1.45, 1.45);
-  private sharedDiceGeo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+  private sharedDiceGeo = new RoundedBoxGeometry(0.96, 0.96, 0.96, 4, 0.14);
 
   constructor(
     container: HTMLElement,
@@ -331,7 +351,9 @@ export class BoardScene3D {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping =
       this.quality === 'high' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.display = 'block';
@@ -339,8 +361,19 @@ export class BoardScene3D {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#191038');
-    this.scene.fog = new THREE.FogExp2('#1c113d', 0.008);
+    this.scene.background = new THREE.Color('#150e30');
+    this.scene.fog = new THREE.FogExp2('#181038', 0.0072);
+
+    // Real PMREM RoomEnvironment IBL for crisp brass/marble/clearcoat specular highlights!
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    this.envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    this.envMap = this.envRenderTarget.texture;
+    this.scene.environment = this.envMap;
+    this.scene.environmentIntensity = 0.72;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
 
     this.camera = new THREE.PerspectiveCamera(40, this.width / this.height, 0.4, 180);
     this.camera.position.copy(CAMERA_BASE_OFFSET);
@@ -448,14 +481,14 @@ export class BoardScene3D {
     const renderPass = new RenderPass(this.scene, this.camera);
     const bloomEffect = new BloomEffect({
       mipmapBlur: true,
-      luminanceThreshold: 0.72,
-      intensity: 0.45,
-      radius: 0.38,
+      luminanceThreshold: 0.82,
+      intensity: 0.42,
+      radius: 0.4,
     });
     const vignetteEffect = new VignetteEffect({
       eskil: false,
-      offset: 0.36,
-      darkness: 0.38,
+      offset: 0.38,
+      darkness: 0.34,
     });
     const toneMappingEffect = new ToneMappingEffect({
       mode: ToneMappingMode.ACES_FILMIC,
@@ -473,20 +506,35 @@ export class BoardScene3D {
   }
 
   private setupLights(): void {
-    const hemi = new THREE.HemisphereLight(0xf5ecff, 0x3b1d7a, 1.48);
+    // Deep astral indigo hemisphere bounce so shadows keep rich cool depth
+    const hemi = new THREE.HemisphereLight(0xd9d4ff, 0x22144b, 0.92);
     this.scene.add(hemi);
 
-    const keyDir = new THREE.DirectionalLight(0xfff6e5, 1.72);
-    keyDir.position.set(14, 28, 18);
+    // Shadow-casting moonlight key DirectionalLight (2048x2048 PCFSoftShadowMap covering [-24..24])
+    const keyDir = new THREE.DirectionalLight(0xf6f2ff, 1.85);
+    keyDir.position.set(16, 30, 18);
+    keyDir.castShadow = true;
+    keyDir.shadow.mapSize.set(2048, 2048);
+    keyDir.shadow.camera.left = -24;
+    keyDir.shadow.camera.right = 24;
+    keyDir.shadow.camera.top = 24;
+    keyDir.shadow.camera.bottom = -24;
+    keyDir.shadow.camera.near = 4;
+    keyDir.shadow.camera.far = 76;
+    keyDir.shadow.bias = -0.0005;
+    keyDir.shadow.normalBias = 0.03;
+    keyDir.shadow.radius = 2.4;
     this.scene.add(keyDir);
 
-    const rimDir = new THREE.DirectionalLight(0x7dd3fc, 0.88);
-    rimDir.position.set(-18, 16, -14);
+    // Cool astral cyan rim light for clean silhouette separation
+    const rimDir = new THREE.DirectionalLight(0x7dd3fc, 0.82);
+    rimDir.position.set(-18, 16, -15);
     this.scene.add(rimDir);
 
-    const skyPlazaGlow = new THREE.PointLight(0xe879f9, 1.5, 28);
-    skyPlazaGlow.position.set(0, 5.8, 0);
-    this.scene.add(skyPlazaGlow);
+    // Subtle zenith celestial accent over the Armillary Sky-Plaza
+    const skyPlazaAccent = new THREE.PointLight(0xe9d5ff, 2.0, 15, 1.8);
+    skyPlazaAccent.position.set(0, 6.2, 0);
+    this.scene.add(skyPlazaAccent);
   }
 
   private computeBoardMetrics(): void {
@@ -514,76 +562,80 @@ export class BoardScene3D {
     const floorGeo = new THREE.CircleGeometry(54, 72);
     const floorMat = new THREE.MeshStandardMaterial({
       map: this.textures.sunburstFloorTexture,
-      roughness: 0.78,
-      metalness: 0.08,
+      roughness: 0.72,
+      metalness: 0.12,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.82;
+    floor.receiveShadow = true;
     this.scene.add(floor);
 
-    const outerRingGeo = new THREE.RingGeometry(24.5, 25.1, 72);
-    const outerRingMat = new THREE.MeshBasicMaterial({
-      color: 0x7c3aed,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.38,
+    // Beveled antique-brass outer sanctuary boundary ring
+    const outerRingGeo = new THREE.TorusGeometry(24.8, 0.16, 12, 84);
+    const outerRingMat = new THREE.MeshStandardMaterial({
+      color: 0xd9ad4e,
+      roughness: 0.26,
+      metalness: 0.82,
     });
     const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
-    outerRing.rotation.x = -Math.PI / 2;
-    outerRing.position.y = -0.79;
+    outerRing.rotation.x = Math.PI / 2;
+    outerRing.position.y = -0.76;
+    outerRing.receiveShadow = true;
     this.scene.add(outerRing);
   }
 
   private buildTrackPlatformsAndCrystalPillars(): void {
-    const deckTopMat = new THREE.MeshStandardMaterial({
-      color: 0x3e2d75,
-      roughness: 0.4,
-      metalness: 0.14,
+    // STRICT Lit PBR Materials (emissive: 0x000000) catching RoomEnvironment IBL + soft shadows!
+    const deckTopMat = new THREE.MeshPhysicalMaterial({
+      color: 0x3d2e78,
+      roughness: 0.34,
+      metalness: 0.12,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.28,
     });
-    const highDeckTopMat = new THREE.MeshStandardMaterial({
-      color: 0x4c3596,
-      emissive: 0x2e1065,
-      emissiveIntensity: 0.25,
-      roughness: 0.32,
-      metalness: 0.2,
+    const highDeckTopMat = new THREE.MeshPhysicalMaterial({
+      color: 0x4c3796,
+      roughness: 0.28,
+      metalness: 0.16,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.22,
     });
     const deckSideMat = new THREE.MeshStandardMaterial({
-      color: 0x201645,
-      roughness: 0.5,
-      metalness: 0.22,
+      color: 0x1e1542,
+      roughness: 0.44,
+      metalness: 0.24,
     });
-    const goldRivetMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0x78350f,
-      emissiveIntensity: 0.28,
+    const brassTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xe8bc56,
+      roughness: 0.21,
+      metalness: 0.85,
+    });
+    const pearlTrimMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe6e1f7,
       roughness: 0.24,
-      metalness: 0.78,
+      metalness: 0.14,
+      clearcoat: 0.45,
     });
-    const neonRailMat = new THREE.MeshBasicMaterial({
-      color: 0xfde68a,
-      transparent: true,
-      opacity: 0.48,
+    const pillarStoneMat = new THREE.MeshPhysicalMaterial({
+      color: 0x2a1f59,
+      roughness: 0.32,
+      metalness: 0.18,
+      clearcoat: 0.35,
     });
-    const crystalPillarMat = new THREE.MeshStandardMaterial({
-      color: 0x67e8f9,
-      emissive: 0x7c3aed,
-      emissiveIntensity: 0.62,
-      roughness: 0.18,
-      metalness: 0.35,
-      transparent: true,
-      opacity: 0.86,
-    });
-    const pillarCapMat = new THREE.MeshStandardMaterial({
-      color: 0x271952,
-      roughness: 0.42,
-      metalness: 0.45,
+    // Localized emissive strictly for inner shrine crystal gem core & guide dots!
+    const crystalGemMat = new THREE.MeshStandardMaterial({
+      color: 0xa5f3fc,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.25,
+      roughness: 0.14,
+      metalness: 0.2,
     });
     const energyRingMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.62,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -593,16 +645,25 @@ export class BoardScene3D {
     const deckTopHeight = 0.22;
     const deckSkirtHeight = 0.46;
 
-    const hubTopGeo = new THREE.CylinderGeometry(hubRadius, hubRadius, deckTopHeight, 26);
-    const hubSkirtGeo = new THREE.CylinderGeometry(
-      hubRadius * 1.03,
-      hubRadius * 1.09,
-      deckSkirtHeight,
-      26
-    );
-    const hubTrimGeo = new THREE.TorusGeometry(hubRadius * 1.05, 0.045, 8, 26);
+    // Smooth chamfered LatheGeometry junction hub (replaces sharp CylinderGeometry edges!)
+    const hubTopPts: THREE.Vector2[] = [
+      new THREE.Vector2(hubRadius * 1.03, -deckTopHeight),
+      new THREE.Vector2(hubRadius * 1.03, -0.055),
+      new THREE.Vector2(hubRadius * 0.99, -0.015),
+      new THREE.Vector2(hubRadius * 0.94, 0.0),
+      new THREE.Vector2(0.0, 0.0),
+    ];
+    const hubTopGeo = new THREE.LatheGeometry(hubTopPts, 32);
 
-    // 1. Junction hubs + Glowing Crystal Pillars & Energy Rings under elevated decks!
+    const hubSkirtPts: THREE.Vector2[] = [
+      new THREE.Vector2(hubRadius * 1.1, -deckSkirtHeight),
+      new THREE.Vector2(hubRadius * 1.07, -deckSkirtHeight * 0.15),
+      new THREE.Vector2(hubRadius * 1.04, 0.0),
+    ];
+    const hubSkirtGeo = new THREE.LatheGeometry(hubSkirtPts, 32);
+    const hubTrimGeo = new THREE.TorusGeometry(hubRadius * 1.04, 0.048, 12, 32);
+
+    // 1. Junction hubs + Architectural Crystal-Core Shrine Pillars under elevated decks
     let pillarIdx = 0;
     for (const tile of BOARD_TILES) {
       const pos = this.tilePositions.get(tile.id)!;
@@ -615,58 +676,95 @@ export class BoardScene3D {
         hubTopGeo,
         elev >= 1.3 ? highDeckTopMat : deckTopMat
       );
-      topHub.position.set(pos.x, pos.y - deckTopHeight * 0.5, pos.z);
+      topHub.position.set(pos.x, pos.y, pos.z);
       topHub.scale.set(scale, 1, scale);
+      topHub.castShadow = true;
+      topHub.receiveShadow = true;
       this.scene.add(topHub);
 
       const skirtHub = new THREE.Mesh(hubSkirtGeo, deckSideMat);
-      skirtHub.position.set(
-        pos.x,
-        pos.y - deckTopHeight - deckSkirtHeight * 0.5 + 0.02,
-        pos.z
-      );
+      skirtHub.position.set(pos.x, pos.y - deckTopHeight + 0.02, pos.z);
       skirtHub.scale.set(scale, 1, scale);
+      skirtHub.castShadow = true;
+      skirtHub.receiveShadow = true;
       this.scene.add(skirtHub);
 
       const trim = new THREE.Mesh(
         hubTrimGeo,
-        isHighTier ? neonRailMat : goldRivetMat
+        isHighTier || isHome ? brassTrimMat : pearlTrimMat
       );
       trim.rotation.x = Math.PI / 2;
-      trim.position.set(pos.x, pos.y - deckTopHeight * 0.9, pos.z);
+      trim.position.set(pos.x, pos.y - deckTopHeight * 0.92, pos.z);
       trim.scale.set(scale, scale, 1);
+      trim.castShadow = true;
+      trim.receiveShadow = true;
       this.scene.add(trim);
 
-      // Glowing Crystal Pillar + Floating Orbiting Neon Energy Rings!
+      // Architectural marble-and-brass shrine support with localized inner crystal gem!
       if (elev >= 0.65) {
         const floorY = -0.82;
         const pillarTopY = pos.y - deckTopHeight - deckSkirtHeight * 0.65;
         const pillarH = pillarTopY - floorY;
         if (pillarH > 0.25) {
-          const coreRad = elev >= 2.0 ? 0.38 : 0.28;
-          // Faceted octagonal glowing crystal shaft
-          const crystalShaft = new THREE.Mesh(
-            new THREE.CylinderGeometry(coreRad * 0.85, coreRad * 1.12, pillarH, 8),
-            crystalPillarMat
-          );
-          crystalShaft.position.set(pos.x, floorY + pillarH * 0.5, pos.z);
-          this.scene.add(crystalShaft);
+          const coreRad = elev >= 2.0 ? 0.36 : 0.27;
 
-          // Pedestal base collar
+          // Turned stone base collar
+          const basePts: THREE.Vector2[] = [
+            new THREE.Vector2(coreRad * 1.72, 0.0),
+            new THREE.Vector2(coreRad * 1.66, 0.12),
+            new THREE.Vector2(coreRad * 1.35, 0.24),
+            new THREE.Vector2(coreRad * 1.25, 0.34),
+          ];
           const baseCollar = new THREE.Mesh(
-            new THREE.CylinderGeometry(coreRad * 1.35, coreRad * 1.65, 0.28, 8),
-            pillarCapMat
+            new THREE.LatheGeometry(basePts, 20),
+            pillarStoneMat
           );
-          baseCollar.position.set(pos.x, floorY + 0.14, pos.z);
+          baseCollar.position.set(pos.x, floorY, pos.z);
+          baseCollar.castShadow = true;
+          baseCollar.receiveShadow = true;
           this.scene.add(baseCollar);
 
-          // Floating Neon Energy Ring(s) orbiting the crystal pillar!
+          // Upper brass capital collar meeting the hub underside
+          const topCollar = new THREE.Mesh(
+            new THREE.TorusGeometry(coreRad * 1.15, 0.055, 10, 24),
+            brassTrimMat
+          );
+          topCollar.rotation.x = Math.PI / 2;
+          topCollar.position.set(pos.x, pillarTopY - 0.06, pos.z);
+          topCollar.castShadow = true;
+          this.scene.add(topCollar);
+
+          // 4 slender vertical marble/brass support ribs framing the inner crystal gem
+          const ribGeo = new THREE.CylinderGeometry(0.045, 0.055, pillarH * 0.88, 8);
+          for (let r = 0; r < 4; r++) {
+            const a = (r * Math.PI) / 2 + Math.PI / 4;
+            const rib = new THREE.Mesh(ribGeo, pillarStoneMat);
+            rib.position.set(
+              pos.x + Math.cos(a) * coreRad * 1.02,
+              floorY + pillarH * 0.5,
+              pos.z + Math.sin(a) * coreRad * 1.02
+            );
+            rib.castShadow = true;
+            rib.receiveShadow = true;
+            this.scene.add(rib);
+          }
+
+          // Slender inner glowing crystal shrine gem (genuine localized light source!)
+          const crystalCore = new THREE.Mesh(
+            new THREE.CylinderGeometry(coreRad * 0.52, coreRad * 0.62, pillarH * 0.84, 8),
+            crystalGemMat
+          );
+          crystalCore.position.set(pos.x, floorY + pillarH * 0.5, pos.z);
+          crystalCore.castShadow = false;
+          this.scene.add(crystalCore);
+
+          // Floating Orbiting Energy Ring(s) around the crystal shrine
           const ringCount = elev >= 2.0 ? 2 : 1;
           for (let r = 0; r < ringCount; r++) {
             const ry =
               floorY + pillarH * (ringCount === 2 ? 0.35 + r * 0.34 : 0.52);
             const ringMesh = new THREE.Mesh(
-              new THREE.TorusGeometry(coreRad * 1.85, 0.045, 8, 24),
+              new THREE.TorusGeometry(coreRad * 1.72, 0.038, 10, 28),
               energyRingMat
             );
             ringMesh.rotation.x = Math.PI / 2;
@@ -674,7 +772,7 @@ export class BoardScene3D {
             this.scene.add(ringMesh);
             this.pillarRings.push({
               mesh: ringMesh,
-              speed: (r % 2 === 0 ? 1 : -1) * 1.3,
+              speed: (r % 2 === 0 ? 1 : -1) * 1.25,
               baseY: ry,
               phase: pillarIdx * 0.9 + r * 2.1,
             });
@@ -684,7 +782,7 @@ export class BoardScene3D {
       }
     }
 
-    // 2. Walkway Slabs, Glowing Sloped Ramp Bridges + Stepped Railings, Rivets & Chevrons
+    // 2. Rounded Walkway Slabs, Smooth Brass Guardrails with Spherical Finials, Rivets & Chevrons
     const rivetMatrices: THREE.Matrix4[] = [];
     const rivetPos = new THREE.Vector3();
     const rivetQuat = new THREE.Quaternion();
@@ -700,6 +798,9 @@ export class BoardScene3D {
     chevShape.closePath();
     const chevronGeo = new THREE.ShapeGeometry(chevShape);
     chevronGeo.rotateX(-Math.PI / 2);
+
+    const balusterGeo = new THREE.CylinderGeometry(0.032, 0.04, 0.27, 10);
+    const finialSphereGeo = new THREE.SphereGeometry(0.062, 12, 10);
 
     const seenUndirected = new Set<string>();
 
@@ -733,49 +834,73 @@ export class BoardScene3D {
           slabGroup.position.copy(mid);
           slabGroup.lookAt(toPos);
 
+          // RoundedBoxGeometry walkway slabs (NO raw sharp BoxGeometry!)
           const topSlab = new THREE.Mesh(
-            new THREE.BoxGeometry(slabWidth, deckTopHeight, len3D),
+            new RoundedBoxGeometry(slabWidth, deckTopHeight, len3D, 3, 0.065),
             isElevatedEdge ? highDeckTopMat : deckTopMat
           );
           topSlab.position.y = -deckTopHeight * 0.5 - 0.005;
+          topSlab.castShadow = true;
+          topSlab.receiveShadow = true;
           slabGroup.add(topSlab);
 
           const skirtSlab = new THREE.Mesh(
-            new THREE.BoxGeometry(slabWidth + 0.16, deckSkirtHeight, len3D),
+            new RoundedBoxGeometry(slabWidth + 0.18, deckSkirtHeight, len3D, 3, 0.08),
             deckSideMat
           );
           skirtSlab.position.y = -deckTopHeight - deckSkirtHeight * 0.5 + 0.015;
+          skirtSlab.castShadow = true;
+          skirtSlab.receiveShadow = true;
           slabGroup.add(skirtSlab);
 
-          // Glowing Sloped Neon Railings + Illuminated Step Strips on Elevated Ramps!
+          // Smooth rounded brass guardrails with spherical brass finials between tile hubs!
           if (isRampBridge || isElevatedEdge) {
             const railOffsetX = slabWidth * 0.5 + 0.04;
-            const railSpan = Math.max(0.4, len3D - hubRadius * 1.85);
-            const railGeo = new THREE.BoxGeometry(0.05, 0.06, railSpan);
-            const postGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.26, 6);
+            const railSpan = Math.max(0.36, len3D - hubRadius * 1.85);
+            const railCylGeo = new THREE.CylinderGeometry(0.036, 0.036, railSpan, 12);
+            railCylGeo.rotateX(Math.PI / 2);
+
             for (const sign of [-1, 1]) {
-              const rail = new THREE.Mesh(railGeo, neonRailMat);
-              rail.position.set(sign * railOffsetX, 0.22, 0);
+              const rail = new THREE.Mesh(railCylGeo, brassTrimMat);
+              rail.position.set(sign * railOffsetX, 0.25, 0);
+              rail.castShadow = true;
+              rail.receiveShadow = true;
               slabGroup.add(rail);
 
-              // Stepped railing posts strictly between tile hubs
+              // Turned brass balusters topped with spherical brass finials
               const posts = 2;
               for (let p = 0; p < posts; p++) {
-                const pz = ((p / (posts - 1)) - 0.5) * railSpan * 0.8;
-                const post = new THREE.Mesh(postGeo, goldRivetMat);
-                post.position.set(sign * railOffsetX, 0.1, pz);
+                const pz = (p / (posts - 1) - 0.5) * railSpan * 0.86;
+                const post = new THREE.Mesh(balusterGeo, brassTrimMat);
+                post.position.set(sign * railOffsetX, 0.11, pz);
+                post.castShadow = true;
+                post.receiveShadow = true;
                 slabGroup.add(post);
+
+                const finial = new THREE.Mesh(finialSphereGeo, brassTrimMat);
+                finial.position.set(sign * railOffsetX, 0.29, pz);
+                finial.castShadow = true;
+                finial.receiveShadow = true;
+                slabGroup.add(finial);
               }
             }
 
             if (isRampBridge) {
-              // Glowing ramp energy steps across the slope
+              // Beveled antique-brass inlaid ramp step strips
               const stepCount = 4;
-              const stepGeo = new THREE.BoxGeometry(slabWidth * 0.78, 0.025, 0.08);
+              const stepGeo = new RoundedBoxGeometry(
+                slabWidth * 0.72,
+                0.032,
+                0.085,
+                2,
+                0.014
+              );
               for (let st = 0; st < stepCount; st++) {
-                const sz = ((st + 0.5) / stepCount - 0.5) * len3D * 0.76;
-                const strip = new THREE.Mesh(stepGeo, neonRailMat);
-                strip.position.set(0, 0.015, sz);
+                const sz = ((st + 0.5) / stepCount - 0.5) * len3D * 0.74;
+                const strip = new THREE.Mesh(stepGeo, brassTrimMat);
+                strip.position.set(0, 0.014, sz);
+                strip.castShadow = true;
+                strip.receiveShadow = true;
                 slabGroup.add(strip);
               }
             }
@@ -784,9 +909,9 @@ export class BoardScene3D {
           this.scene.add(slabGroup);
           slabGroup.updateMatrixWorld(true);
 
-          // Metallic golden rivets along outer walls
+          // Metallic antique-brass rivets along outer bevel walls
           const studCount = Math.max(2, Math.floor(len3D / 0.95));
-          const sideX = slabWidth * 0.5 + 0.09;
+          const sideX = slabWidth * 0.5 + 0.095;
           for (let s = 1; s < studCount; s++) {
             const frac = s / studCount - 0.5;
             const localZ = frac * (len3D * 0.78);
@@ -825,98 +950,124 @@ export class BoardScene3D {
     }
 
     if (rivetMatrices.length > 0) {
-      const rivetGeo = new THREE.SphereGeometry(0.08, 10, 8);
+      const rivetGeo = new THREE.SphereGeometry(0.082, 12, 10);
       const instancedRivets = new THREE.InstancedMesh(
         rivetGeo,
-        goldRivetMat,
+        brassTrimMat,
         rivetMatrices.length
       );
       for (let i = 0; i < rivetMatrices.length; i++) {
         instancedRivets.setMatrixAt(i, rivetMatrices[i]);
       }
       instancedRivets.instanceMatrix.needsUpdate = true;
+      instancedRivets.castShadow = true;
+      instancedRivets.receiveShadow = true;
       this.scene.add(instancedRivets);
     }
   }
 
   private buildSpringTilePads(): void {
-    const silverRimMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.26,
-      metalness: 0.44,
-    });
-    const goldRimMat = new THREE.MeshStandardMaterial({
-      color: 0xfde047,
-      emissive: 0xb45309,
-      emissiveIntensity: 0.38,
+    // Double-layered Lathe metallic rim (outer chamfered brass/silver + inner glossy pearl-white bezel!)
+    const outerSilverRimMat = new THREE.MeshStandardMaterial({
+      color: 0xd9e1ee,
       roughness: 0.22,
-      metalness: 0.68,
+      metalness: 0.76,
+    });
+    const outerBrassRimMat = new THREE.MeshStandardMaterial({
+      color: 0xeac058,
+      roughness: 0.2,
+      metalness: 0.86,
+    });
+    const innerPearlBezelMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf6f7fc,
+      roughness: 0.18,
+      metalness: 0.12,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.16,
     });
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
     const padHeight = 0.22;
-    const baseRimGeo = new THREE.CylinderGeometry(
-      this.tileRadius * 1.03,
-      this.tileRadius * 1.1,
-      padHeight,
-      32
-    );
-    const topDiskGeo = new THREE.CircleGeometry(this.tileRadius * 0.94, 32);
-    const pressHaloGeo = new THREE.RingGeometry(
-      this.tileRadius * 1.04,
-      this.tileRadius * 1.24,
-      32
-    );
-    const hitGeo = new THREE.CylinderGeometry(
-      this.tileRadius * 1.2,
-      this.tileRadius * 1.2,
-      0.6,
-      16
-    );
+    const r = this.tileRadius;
+
+    // Outer chamfered LatheGeometry collar profile
+    const outerCollarPts: THREE.Vector2[] = [
+      new THREE.Vector2(r * 1.12, 0.0),
+      new THREE.Vector2(r * 1.11, padHeight * 0.56),
+      new THREE.Vector2(r * 1.07, padHeight * 0.86),
+      new THREE.Vector2(r * 1.02, padHeight),
+      new THREE.Vector2(r * 0.96, padHeight),
+      new THREE.Vector2(r * 0.96, padHeight * 0.85),
+    ];
+    const outerCollarGeo = new THREE.LatheGeometry(outerCollarPts, 36);
+
+    // Inner glossy pearl-white bezel ring framing the Lit tile disc
+    const innerBezelPts: THREE.Vector2[] = [
+      new THREE.Vector2(r * 0.99, padHeight * 0.88),
+      new THREE.Vector2(r * 0.99, padHeight + 0.022),
+      new THREE.Vector2(r * 0.955, padHeight + 0.032),
+      new THREE.Vector2(r * 0.925, padHeight + 0.016),
+      new THREE.Vector2(r * 0.915, padHeight * 0.9),
+    ];
+    const innerBezelGeo = new THREE.LatheGeometry(innerBezelPts, 36);
+
+    const topDiskGeo = new THREE.CircleGeometry(r * 0.935, 36);
+    const pressHaloGeo = new THREE.RingGeometry(r * 1.05, r * 1.25, 36);
+    const hitGeo = new THREE.CylinderGeometry(r * 1.2, r * 1.2, 0.6, 16);
 
     const topMatByType = new Map<string, THREE.MeshStandardMaterial>();
 
     for (const tile of BOARD_TILES) {
       const pos = this.tilePositions.get(tile.id)!;
       const isHome = tile.type === 'home';
+      const isSpecialGold = isHome || tile.type === 'roulette';
       const scale = isHome ? 1.16 : 1.0;
       const style = TILE_STYLE_MAP[tile.type] ?? TILE_STYLE_MAP.event;
 
       const padGroup = new THREE.Group();
       padGroup.position.copy(pos);
 
-      const rimMesh = new THREE.Mesh(
-        baseRimGeo,
-        isHome ? goldRimMat : silverRimMat
+      const outerRimMesh = new THREE.Mesh(
+        outerCollarGeo,
+        isSpecialGold ? outerBrassRimMat : outerSilverRimMat
       );
-      rimMesh.position.y = padHeight * 0.5;
-      rimMesh.scale.set(scale, 1, scale);
-      padGroup.add(rimMesh);
+      outerRimMesh.scale.set(scale, 1, scale);
+      outerRimMesh.castShadow = true;
+      outerRimMesh.receiveShadow = true;
+      padGroup.add(outerRimMesh);
 
+      const innerBezelMesh = new THREE.Mesh(innerBezelGeo, innerPearlBezelMat);
+      innerBezelMesh.scale.set(scale, 1, scale);
+      innerBezelMesh.castShadow = true;
+      innerBezelMesh.receiveShadow = true;
+      padGroup.add(innerBezelMesh);
+
+      // STRICT Lit PBR tile top disc: roughness 0.34, metalness 0.08, emissive: 0x000000!
       let topMat = topMatByType.get(tile.type);
       if (!topMat) {
         topMat = new THREE.MeshStandardMaterial({
           map: this.textures.getTileTexture(tile.type),
           roughness: 0.34,
           metalness: 0.08,
-          emissive: new THREE.Color(style.emissiveHex),
-          emissiveIntensity: isHome || tile.type === 'roulette' ? 0.18 : 0.08,
+          emissive: 0x000000,
         });
         topMatByType.set(tile.type, topMat);
       }
 
       const topDisk = new THREE.Mesh(topDiskGeo, topMat);
       topDisk.rotation.x = -Math.PI / 2;
-      topDisk.position.y = padHeight + 0.008;
+      topDisk.position.y = padHeight + 0.012;
       topDisk.scale.set(scale, scale, 1);
+      topDisk.castShadow = false;
+      topDisk.receiveShadow = true;
       padGroup.add(topDisk);
 
-      // Spring-press bright edge halo ring!
+      // Spring-press localized active halo ring (quiet when idle, blooms softly on landing!)
       const pressHaloMat = new THREE.MeshBasicMaterial({
         color: style.emissiveHex,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: isHome || tile.type === 'roulette' ? 0.52 : 0.12,
+        opacity: isSpecialGold ? 0.28 : 0.04,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
@@ -968,57 +1119,118 @@ export class BoardScene3D {
     const clearRadius = Math.min(2.1, Math.max(1.3, minCenterDist - this.tileRadius * 0.45));
     const medallionY = avgCenterElev - 0.1;
 
+    // Beveled Lathe antique-brass medallion collar (pure Lit PBR!)
+    const rimPts: THREE.Vector2[] = [
+      new THREE.Vector2(clearRadius * 1.15, -0.1),
+      new THREE.Vector2(clearRadius * 1.12, 0.04),
+      new THREE.Vector2(clearRadius * 1.05, 0.11),
+      new THREE.Vector2(clearRadius * 0.99, 0.11),
+    ];
     const rim = new THREE.Mesh(
-      new THREE.CylinderGeometry(clearRadius * 1.06, clearRadius * 1.14, 0.2, 40),
+      new THREE.LatheGeometry(rimPts, 44),
       new THREE.MeshStandardMaterial({
-        color: 0xe2e8f0,
-        roughness: 0.25,
-        metalness: 0.55,
+        color: 0xe9be58,
+        roughness: 0.21,
+        metalness: 0.85,
       })
     );
     rim.position.set(0, medallionY, 0);
+    rim.castShadow = true;
+    rim.receiveShadow = true;
     this.scene.add(rim);
 
+    // Lit PBR medallion marble disc (zero emissive — catches the rotating Armillary shadows!)
     const face = new THREE.Mesh(
-      new THREE.CircleGeometry(clearRadius, 40),
+      new THREE.CircleGeometry(clearRadius * 1.01, 44),
       new THREE.MeshStandardMaterial({
         map: this.textures.plazaMedallionTexture,
-        roughness: 0.32,
-        metalness: 0.1,
-        emissive: 0x4c1d95,
-        emissiveIntensity: 0.22,
+        roughness: 0.3,
+        metalness: 0.12,
+        emissive: 0x000000,
       })
     );
     face.rotation.x = -Math.PI / 2;
     face.position.set(0, medallionY + 0.108, 0);
+    face.receiveShadow = true;
     this.scene.add(face);
 
-    // Grand Central Crystal Core supporting the Tier-2 Starlight Sky-Plaza!
+    // Grand Rotating Celestial Armillary Sphere floating elegantly above the Sky-Plaza!
+    const armillary = createArmillaryMonument({ scale: 0.96 });
+    armillary.group.position.set(0, medallionY + 3.05, 0);
+    this.scene.add(armillary.group);
+    this.armillaryMonument = armillary;
+
+    // Grand Central Crystal-Shrine Sanctum Core supporting the Tier-2 Starlight Sky-Plaza!
     if (avgCenterElev > 0.6) {
       const floorY = -0.82;
       const coreH = medallionY - 0.1 - floorY;
       if (coreH > 0.3) {
-        const core = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.65, 0.92, coreH, 8),
+        const shrineStoneMat = new THREE.MeshPhysicalMaterial({
+          color: 0x261b52,
+          roughness: 0.3,
+          metalness: 0.18,
+          clearcoat: 0.4,
+        });
+        const shrineBrassMat = new THREE.MeshStandardMaterial({
+          color: 0xe6ba55,
+          roughness: 0.22,
+          metalness: 0.84,
+        });
+
+        // Carved plinth + 6 surrounding sanctum pillars around inner glowing crystal core
+        const sanctumBase = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.18, 1.48, 0.34, 24),
+          shrineStoneMat
+        );
+        sanctumBase.position.set(0, floorY + 0.17, 0);
+        sanctumBase.castShadow = true;
+        sanctumBase.receiveShadow = true;
+        this.scene.add(sanctumBase);
+
+        const strutGeo = new THREE.CylinderGeometry(0.08, 0.1, coreH * 0.92, 10);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const strut = new THREE.Mesh(strutGeo, shrineStoneMat);
+          strut.position.set(
+            Math.cos(a) * 0.88,
+            floorY + coreH * 0.5,
+            Math.sin(a) * 0.88
+          );
+          strut.castShadow = true;
+          strut.receiveShadow = true;
+          this.scene.add(strut);
+        }
+
+        const brassCollar = new THREE.Mesh(
+          new THREE.TorusGeometry(0.95, 0.065, 12, 36),
+          shrineBrassMat
+        );
+        brassCollar.rotation.x = Math.PI / 2;
+        brassCollar.position.set(0, floorY + coreH * 0.88, 0);
+        brassCollar.castShadow = true;
+        this.scene.add(brassCollar);
+
+        // Localized glowing central crystal shrine gem heart
+        const coreGem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.46, 0.62, coreH * 0.86, 8),
           new THREE.MeshStandardMaterial({
-            color: 0xa855f7,
-            emissive: 0xec4899,
-            emissiveIntensity: 0.65,
-            roughness: 0.18,
-            metalness: 0.35,
-            transparent: true,
-            opacity: 0.84,
+            color: 0xf0abfc,
+            emissive: 0xc026d3,
+            emissiveIntensity: 1.25,
+            roughness: 0.15,
+            metalness: 0.2,
           })
         );
-        core.position.set(0, floorY + coreH * 0.5, 0);
-        this.scene.add(core);
+        coreGem.position.set(0, floorY + coreH * 0.5, 0);
+        coreGem.castShadow = false;
+        this.scene.add(coreGem);
 
         const grandRing = new THREE.Mesh(
-          new THREE.TorusGeometry(1.55, 0.065, 10, 36),
+          new THREE.TorusGeometry(1.55, 0.052, 12, 40),
           new THREE.MeshBasicMaterial({
             color: 0xfde047,
             transparent: true,
-            opacity: 0.78,
+            opacity: 0.72,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           })
@@ -1061,270 +1273,252 @@ export class BoardScene3D {
       }
     }
     for (const other of placed) {
-      if (Math.hypot(wx - other.x, wz - other.z) < other.r + 1.55) return false;
+      if (Math.hypot(wx - other.x, wz - other.z) < other.r + 1.45) return false;
     }
     return true;
   }
 
-  private createStarShapeMesh(
-    outerR: number,
-    innerR: number,
-    depth: number,
-    mat: THREE.Material
-  ): THREE.Mesh {
-    const shape = new THREE.Shape();
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI) / 5 - Math.PI / 2;
-      const r = i % 2 === 0 ? outerR : innerR;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (i === 0) shape.moveTo(px, py);
-      else shape.lineTo(px, py);
+  private findNearestClearSpot(
+    targetX: number,
+    targetZ: number,
+    minTileDist: number,
+    placed: Array<{ x: number; z: number; r: number }>
+  ): { x: number; z: number } | null {
+    if (this.isSpotClear(targetX, targetZ, minTileDist, placed)) {
+      return { x: targetX, z: targetZ };
     }
-    shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth,
-      bevelEnabled: true,
-      bevelThickness: 0.04,
-      bevelSize: 0.04,
-      bevelSegments: 2,
-    });
-    geo.center();
-    return new THREE.Mesh(geo, mat);
+    for (let ring = 1; ring <= 6; ring++) {
+      const dist = ring * 0.65;
+      const steps = 8 + ring * 2;
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const cx = targetX + Math.cos(a) * dist;
+        const cz = targetZ + Math.sin(a) * dist;
+        if (this.isSpotClear(cx, cz, minTileDist, placed)) {
+          return { x: cx, z: cz };
+        }
+      }
+    }
+    return null;
   }
 
   private buildDecorativeProps(): void {
     const placed: Array<{ x: number; z: number; r: number }> = [];
+    const floorY = -0.82;
 
-    const circusMat = new THREE.MeshStandardMaterial({
-      map: this.textures.circusStripeTexture,
-      roughness: 0.4,
-      metalness: 0.1,
-    });
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0xb45309,
-      emissiveIntensity: 0.3,
-      roughness: 0.22,
-      metalness: 0.72,
-    });
-    const giftCreamMat = new THREE.MeshStandardMaterial({
-      color: 0xfff7ed,
-      roughness: 0.35,
-      metalness: 0.05,
-    });
-    const giftRibbonMat = new THREE.MeshStandardMaterial({
-      color: 0xf43f5e,
-      emissive: 0x881337,
-      emissiveIntensity: 0.2,
-      roughness: 0.3,
-      metalness: 0.12,
-    });
-    const blackDieMat = new THREE.MeshStandardMaterial({
-      map: this.textures.polkaBlackDieTexture,
-      roughness: 0.3,
-      metalness: 0.25,
-    });
-    const lavenderDieMat = new THREE.MeshStandardMaterial({
-      map: this.textures.lavenderStarDieTexture,
-      roughness: 0.35,
-      metalness: 0.12,
-    });
-    const hatMat = new THREE.MeshStandardMaterial({
-      color: 0x2a245c,
-      roughness: 0.42,
-      metalness: 0.18,
-    });
-    const hatBandMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.65,
-      roughness: 0.25,
-    });
-
-    // Magician Top-Hats with upward additive light cones beside every warp tile!
+    // 1. Beveled Marble-and-Brass Warp Portal Chalices beside every warp tile!
     for (const tile of BOARD_TILES) {
       if (tile.type !== 'warp') continue;
       const pos = this.tilePositions.get(tile.id)!;
       const outDir = new THREE.Vector2(pos.x, pos.z);
       if (outDir.lengthSq() < 0.01) outDir.set(1, 0);
       outDir.normalize();
-      const hx = pos.x + outDir.x * (this.tileRadius * 2.15);
-      const hz = pos.z + outDir.y * (this.tileRadius * 2.15);
+      const hx = pos.x + outDir.x * (this.tileRadius * 2.2);
+      const hz = pos.z + outDir.y * (this.tileRadius * 2.2);
 
-      const hatGroup = new THREE.Group();
-      hatGroup.position.set(hx, -0.82, hz);
-
-      const brim = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.92, 0.96, 0.12, 24),
-        hatMat
-      );
-      brim.position.y = 0.86;
-      hatGroup.add(brim);
-
-      const crown = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.62, 0.54, 0.86, 24),
-        hatMat
-      );
-      crown.position.y = 0.43;
-      hatGroup.add(crown);
-
-      const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.64, 0.63, 0.14, 24),
-        hatBandMat
-      );
-      band.position.y = 0.72;
-      hatGroup.add(band);
-
-      const cone = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.12, 0.48, 3.8, 24, 1, true),
-        new THREE.MeshBasicMaterial({
-          map: this.textures.lightBeamTexture,
-          color: 0x67e8f9,
-          transparent: true,
-          opacity: 0.54,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      cone.position.y = 2.75;
-      hatGroup.add(cone);
-      this.warpLightCones.push(cone);
-
-      this.scene.add(hatGroup);
+      const chalice = createWarpChalice({
+        lightBeamTexture: this.textures.lightBeamTexture,
+        scale: 1.0,
+      });
+      chalice.group.position.set(hx, floorY, hz);
+      this.scene.add(chalice.group);
+      this.warpChalices.push(chalice);
       placed.push({ x: hx, z: hz, r: 1.25 });
     }
 
-    const candidateSpots: Array<{
+    // 2. 6 Grand Turned Fluted Temple Columns framing the elevated sanctum & terraces!
+    const columnAnchors: Array<{
       x: number;
       z: number;
-      kind: 'circus' | 'gift' | 'black_die' | 'lavender_die';
-      scale: number;
-      rot: number;
+      height: number;
+      radius: number;
+      palette: 'ivory' | 'midnight';
     }> = [
-      { x: -11.5, z: -7.2, kind: 'circus', scale: 0.96, rot: 0.2 },
-      { x: 11.5, z: -7.2, kind: 'gift', scale: 1.0, rot: -0.4 },
-      { x: -11.5, z: 7.2, kind: 'gift', scale: 0.96, rot: 0.5 },
-      { x: 11.5, z: 7.2, kind: 'circus', scale: 1.0, rot: -0.3 },
-      { x: -13.4, z: -2.6, kind: 'lavender_die', scale: 0.92, rot: 0.45 },
-      { x: 13.4, z: -2.6, kind: 'black_die', scale: 0.9, rot: -0.6 },
-      { x: -13.4, z: 3.4, kind: 'black_die', scale: 0.9, rot: 0.7 },
-      { x: 13.4, z: 3.4, kind: 'lavender_die', scale: 0.92, rot: -0.35 },
-      { x: -7.2, z: -7.6, kind: 'black_die', scale: 0.88, rot: 0.3 },
-      { x: 7.2, z: 7.6, kind: 'lavender_die', scale: 0.9, rot: -0.2 },
-      // Outer toy-box perimeter framing the 56-tile grand circuit
-      { x: -20.8, z: -10.5, kind: 'gift', scale: 1.22, rot: 0.35 },
-      { x: 20.8, z: -10.5, kind: 'circus', scale: 1.15, rot: -0.2 },
-      { x: -21.0, z: 10.5, kind: 'circus', scale: 1.15, rot: 0.4 },
-      { x: 21.0, z: 10.5, kind: 'gift', scale: 1.22, rot: -0.55 },
-      { x: -21.5, z: 0.0, kind: 'lavender_die', scale: 1.18, rot: 0.65 },
-      { x: 21.5, z: 0.0, kind: 'black_die', scale: 1.12, rot: -0.45 },
-      { x: 0.0, z: -15.6, kind: 'circus', scale: 1.1, rot: 0.15 },
-      { x: -10.5, z: -15.4, kind: 'black_die', scale: 1.05, rot: 0.5 },
-      { x: 10.5, z: -15.4, kind: 'lavender_die', scale: 1.12, rot: -0.4 },
-      { x: -10.2, z: 15.6, kind: 'gift', scale: 1.12, rot: 0.25 },
-      { x: 10.2, z: 15.6, kind: 'black_die', scale: 1.06, rot: -0.7 },
-      { x: 0.0, z: 15.8, kind: 'lavender_die', scale: 1.1, rot: 0.32 },
+      { x: -11.6, z: -7.2, height: 5.0, radius: 0.48, palette: 'ivory' },
+      { x: 12.2, z: -7.0, height: 5.0, radius: 0.48, palette: 'ivory' },
+      { x: -12.0, z: 7.1, height: 4.8, radius: 0.46, palette: 'ivory' },
+      { x: 11.8, z: 7.0, height: 4.8, radius: 0.46, palette: 'ivory' },
+      { x: -6.8, z: -14.6, height: 5.4, radius: 0.52, palette: 'midnight' },
+      { x: 6.8, z: -14.6, height: 5.4, radius: 0.52, palette: 'midnight' },
+    ];
+    for (const col of columnAnchors) {
+      const spot = this.findNearestClearSpot(
+        col.x,
+        col.z,
+        this.tileRadius * 2.05,
+        placed
+      );
+      if (!spot) continue;
+      const colMesh = createTempleColumn({
+        height: col.height,
+        radius: col.radius,
+        palette: col.palette,
+      });
+      colMesh.position.set(spot.x, floorY, spot.z);
+      this.scene.add(colMesh);
+      placed.push({ x: spot.x, z: spot.z, r: 1.15 });
+    }
+
+    // 3. 4 Warm Amber-Gold Astral Stone Lanterns (with real PointLights!) around the central sanctum
+    //    plus 2 decorative sanctuary entrance lanterns!
+    const lanternAnchors: Array<{
+      x: number;
+      z: number;
+      scale: number;
+      withPointLight: boolean;
+    }> = [
+      { x: -7.8, z: -6.8, scale: 1.05, withPointLight: true },
+      { x: 12.6, z: -3.2, scale: 1.05, withPointLight: true },
+      { x: -12.8, z: 3.2, scale: 1.05, withPointLight: true },
+      { x: 7.4, z: 7.4, scale: 1.05, withPointLight: true },
+      { x: 0.4, z: -6.8, scale: 0.96, withPointLight: false },
+      { x: -0.4, z: 6.8, scale: 0.96, withPointLight: false },
+    ];
+    for (const lan of lanternAnchors) {
+      const spot = this.findNearestClearSpot(
+        lan.x,
+        lan.z,
+        this.tileRadius * 1.9,
+        placed
+      );
+      if (!spot) continue;
+      const lantern = createTempleLantern({
+        scale: lan.scale,
+        withPointLight: lan.withPointLight,
+        lightIntensity: 4.8,
+        lightDistance: 17.5,
+      });
+      lantern.group.position.set(spot.x, floorY, spot.z);
+      this.scene.add(lantern.group);
+      this.templeLanterns.push(lantern);
+      placed.push({ x: spot.x, z: spot.z, r: 0.95 });
+    }
+
+    // 4. 3 Cute Rounded Cyber-Temple Neon Billboards framing the North/West/East overlooks
+    const billboardConfigs: Array<{
+      x: number;
+      z: number;
+      rotY: number;
+      title: string;
+      subtitle: string;
+      accentHex: string;
+      secondaryHex: string;
+      scale: number;
+    }> = [
+      {
+        x: 0.0,
+        z: -15.4,
+        rotY: 0.0,
+        title: 'CYBER PANTHEON',
+        subtitle: 'STARLIGHT SANCTUARY',
+        accentHex: '#c084fc',
+        secondaryHex: '#fde047',
+        scale: 1.18,
+      },
+      {
+        x: -20.8,
+        z: -5.4,
+        rotY: 0.52,
+        title: 'LUCKY ROLL ★',
+        subtitle: 'ASTRAL PARTY 3D',
+        accentHex: '#f472b6',
+        secondaryHex: '#fef08a',
+        scale: 1.04,
+      },
+      {
+        x: 20.8,
+        z: -5.4,
+        rotY: -0.52,
+        title: 'SKY PLAZA II',
+        subtitle: 'FORTUNE & DUEL',
+        accentHex: '#38bdf8',
+        secondaryHex: '#fde047',
+        scale: 1.04,
+      },
+    ];
+    let animIdx = 0;
+    for (const bb of billboardConfigs) {
+      const spot = this.findNearestClearSpot(
+        bb.x,
+        bb.z,
+        this.tileRadius * 2.1,
+        placed
+      );
+      if (!spot) continue;
+      const handle = createTempleBillboard({
+        title: bb.title,
+        subtitle: bb.subtitle,
+        accentHex: bb.accentHex,
+        secondaryHex: bb.secondaryHex,
+        scale: bb.scale,
+      });
+      handle.group.position.set(spot.x, floorY, spot.z);
+      handle.group.rotation.y = bb.rotY;
+      this.scene.add(handle.group);
+      this.billboardTextures.push(handle.texture);
+      this.animatedProps.push({
+        mesh: handle.starFinial,
+        baseY: handle.starFinial.position.y,
+        phase: animIdx * 1.4,
+        spin: 1.35,
+      });
+      placed.push({ x: spot.x, z: spot.z, r: 1.85 });
+      animIdx++;
+    }
+
+    // 5. Cute Rounded Party Gift Boxes & Glossy Polka-Star Temple Dice around pockets & perimeter!
+    const miniPropSpots: Array<
+      | { x: number; z: number; kind: 'gift'; palette: GiftBoxPalette; scale: number; rot: number }
+      | { x: number; z: number; kind: 'die'; variant: 'lavender' | 'obsidian'; scale: number; rot: number }
+    > = [
+      // Inner sanctuary courtyard pockets
+      { x: -13.1, z: -3.2, kind: 'gift', palette: 'rose', scale: 0.92, rot: 0.42 },
+      { x: 13.0, z: 3.4, kind: 'gift', palette: 'cyan', scale: 0.94, rot: -0.35 },
+      { x: -6.8, z: 7.4, kind: 'die', variant: 'lavender', scale: 0.88, rot: 0.45 },
+      { x: 7.6, z: -7.2, kind: 'die', variant: 'obsidian', scale: 0.88, rot: -0.52 },
+      // Outer Cyber Pantheon sanctuary frame
+      { x: -20.6, z: -10.4, kind: 'gift', palette: 'violet', scale: 1.18, rot: 0.35 },
+      { x: 20.6, z: -10.4, kind: 'gift', palette: 'rose', scale: 1.16, rot: -0.4 },
+      { x: -20.8, z: 10.2, kind: 'gift', palette: 'cyan', scale: 1.18, rot: 0.5 },
+      { x: 20.8, z: 10.2, kind: 'gift', palette: 'violet', scale: 1.2, rot: -0.55 },
+      { x: -21.2, z: 2.2, kind: 'die', variant: 'lavender', scale: 1.16, rot: 0.65 },
+      { x: 21.2, z: 2.2, kind: 'die', variant: 'obsidian', scale: 1.14, rot: -0.45 },
+      { x: -12.6, z: -15.2, kind: 'die', variant: 'obsidian', scale: 1.06, rot: 0.5 },
+      { x: 12.6, z: -15.2, kind: 'die', variant: 'lavender', scale: 1.1, rot: -0.4 },
+      { x: -10.2, z: 15.2, kind: 'gift', palette: 'rose', scale: 1.12, rot: 0.25 },
+      { x: 10.2, z: 15.2, kind: 'die', variant: 'obsidian', scale: 1.08, rot: -0.7 },
+      { x: 0.0, z: 15.4, kind: 'die', variant: 'lavender', scale: 1.12, rot: 0.32 },
     ];
 
-    const floorY = -0.82;
-    let idx = 0;
-
-    for (const spot of candidateSpots) {
-      if (!this.isSpotClear(spot.x, spot.z, this.tileRadius * 2.1, placed)) {
+    for (const spot of miniPropSpots) {
+      if (!this.isSpotClear(spot.x, spot.z, this.tileRadius * 2.0, placed)) {
         continue;
       }
 
-      const propGroup = new THREE.Group();
-      propGroup.position.set(spot.x, floorY, spot.z);
-      propGroup.rotation.y = spot.rot;
-      propGroup.scale.setScalar(spot.scale);
-
-      if (spot.kind === 'circus') {
-        const cone = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.56, 0.82, 0.92, 24),
-          circusMat
-        );
-        cone.position.y = 0.46;
-        propGroup.add(cone);
-
-        const cap = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.62, 0.62, 0.1, 24),
-          goldMat
-        );
-        cap.position.y = 0.95;
-        propGroup.add(cap);
-
-        const star = this.createStarShapeMesh(0.36, 0.16, 0.1, goldMat);
-        star.position.y = 1.44;
-        propGroup.add(star);
-        this.animatedProps.push({
-          mesh: star,
-          baseY: 1.44,
-          phase: idx * 1.1,
-          spin: 1.15,
+      if (spot.kind === 'gift') {
+        const gift = createRoundedGiftBox({
+          palette: spot.palette,
+          size: spot.scale,
         });
-      } else if (spot.kind === 'gift') {
-        const box = new THREE.Mesh(
-          new THREE.BoxGeometry(1.18, 1.05, 1.18),
-          giftCreamMat
-        );
-        box.position.y = 0.525;
-        propGroup.add(box);
-
-        const lid = new THREE.Mesh(
-          new THREE.BoxGeometry(1.28, 0.22, 1.28),
-          giftCreamMat
-        );
-        lid.position.y = 1.06;
-        propGroup.add(lid);
-
-        const rib1 = new THREE.Mesh(
-          new THREE.BoxGeometry(0.24, 1.19, 1.32),
-          giftRibbonMat
-        );
-        rib1.position.y = 0.59;
-        propGroup.add(rib1);
-
-        const rib2 = new THREE.Mesh(
-          new THREE.BoxGeometry(1.32, 1.19, 0.24),
-          giftRibbonMat
-        );
-        rib2.position.y = 0.59;
-        propGroup.add(rib2);
-
-        const bowGeo = new THREE.TorusGeometry(0.22, 0.07, 10, 20);
-        const bowL = new THREE.Mesh(bowGeo, giftRibbonMat);
-        bowL.position.set(-0.2, 1.3, 0);
-        bowL.rotation.set(0.2, 0.4, 0.45);
-        propGroup.add(bowL);
-
-        const bowR = new THREE.Mesh(bowGeo, giftRibbonMat);
-        bowR.position.set(0.2, 1.3, 0);
-        bowR.rotation.set(0.2, -0.4, -0.45);
-        propGroup.add(bowR);
-      } else if (spot.kind === 'black_die') {
-        const die = new THREE.Mesh(
-          new THREE.BoxGeometry(1.06, 1.06, 1.06),
-          blackDieMat
-        );
-        die.position.y = 0.54;
-        die.rotation.set(0.12, 0.3, -0.08);
-        propGroup.add(die);
+        gift.position.set(spot.x, floorY, spot.z);
+        gift.rotation.y = spot.rot;
+        this.scene.add(gift);
+        placed.push({ x: spot.x, z: spot.z, r: 0.95 * spot.scale });
       } else {
-        const die = new THREE.Mesh(
-          new THREE.BoxGeometry(1.28, 1.28, 1.28),
-          lavenderDieMat
+        const dieSize = 1.14 * spot.scale;
+        const die = createRoundedStarDie({
+          variant: spot.variant,
+          size: dieSize,
+        });
+        die.position.set(spot.x, floorY + dieSize * 0.52, spot.z);
+        die.rotation.set(
+          spot.variant === 'obsidian' ? 0.1 : -0.08,
+          spot.rot,
+          spot.variant === 'obsidian' ? -0.07 : 0.09
         );
-        die.position.y = 0.65;
-        die.rotation.set(-0.08, 0.5, 0.1);
-        propGroup.add(die);
+        this.scene.add(die);
+        placed.push({ x: spot.x, z: spot.z, r: 0.95 * spot.scale });
       }
-
-      this.scene.add(propGroup);
-      placed.push({ x: spot.x, z: spot.z, r: 1.0 * spot.scale });
-      idx++;
     }
   }
 
@@ -2367,6 +2561,8 @@ export class BoardScene3D {
       );
 
       const mesh = new THREE.Mesh(this.sharedDiceGeo, materials);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       const spreadX = (i - (count - 1) / 2) * 1.45;
       const landingPos = new THREE.Vector3(
         anchor.x + spreadX,
@@ -2597,14 +2793,27 @@ export class BoardScene3D {
       }
       const baseOpacity =
         ctrl.tile.type === 'home' || ctrl.tile.type === 'roulette'
-          ? 0.5
+          ? 0.28
           : ctrl.occupied
             ? 0.42
-            : 0.12;
+            : 0.04;
       ctrl.pressHaloMat.opacity = Math.min(1, baseOpacity + ctrl.flashStrength * 0.65);
     }
 
-    // 4. Animate floating crystal pillar rings, circus star toppers, warp cones, edge chevrons
+    // 4. Animate Armillary Monument, Warm Temple Lanterns, Warp Chalices, Pillar Rings & Chevrons
+    if (this.armillaryMonument) {
+      this.armillaryMonument.update(dt, this.elapsedTime);
+    }
+    for (let i = 0; i < this.templeLanterns.length; i++) {
+      const lan = this.templeLanterns[i];
+      const pulse =
+        Math.sin(this.elapsedTime * 2.6 + i * 1.7) * 0.08 +
+        Math.sin(this.elapsedTime * 5.9 + i * 3.1) * 0.03;
+      lan.glassMat.emissiveIntensity = lan.baseEmissiveIntensity * (1 + pulse);
+      if (lan.pointLight) {
+        lan.pointLight.intensity = lan.baseLightIntensity * (1 + pulse * 0.75);
+      }
+    }
     for (const pr of this.pillarRings) {
       pr.mesh.rotation.z += pr.speed * dt;
       pr.mesh.position.y =
@@ -2612,13 +2821,16 @@ export class BoardScene3D {
     }
     for (const p of this.animatedProps) {
       p.mesh.rotation.y += p.spin * dt;
-      p.mesh.position.y = p.baseY + Math.sin(this.elapsedTime * 2.4 + p.phase) * 0.1;
+      p.mesh.position.y = p.baseY + Math.sin(this.elapsedTime * 2.4 + p.phase) * 0.08;
     }
-    for (let i = 0; i < this.warpLightCones.length; i++) {
-      const cone = this.warpLightCones[i];
-      cone.rotation.y += 0.65 * dt;
-      (cone.material as THREE.MeshBasicMaterial).opacity =
-        0.44 + Math.sin(this.elapsedTime * 3.1 + i) * 0.14;
+    for (let i = 0; i < this.warpChalices.length; i++) {
+      const ch = this.warpChalices[i];
+      ch.lightCone.rotation.y += 0.65 * dt;
+      ch.swirlRing.rotation.z -= 1.35 * dt;
+      const pulse = Math.sin(this.elapsedTime * 3.1 + i * 1.3);
+      (ch.lightCone.material as THREE.MeshBasicMaterial).opacity =
+        0.42 + pulse * 0.12;
+      ch.energyPoolMat.emissiveIntensity = 1.4 + pulse * 0.22;
     }
     for (let i = 0; i < this.edgeVisuals.length; i++) {
       const ev = this.edgeVisuals[i];
@@ -2911,6 +3123,21 @@ export class BoardScene3D {
         }
       }
     });
+
+    for (const tex of this.billboardTextures) {
+      tex.dispose();
+    }
+    this.billboardTextures = [];
+
+    this.scene.environment = null;
+    if (this.envRenderTarget) {
+      this.envRenderTarget.dispose();
+      this.envRenderTarget = null;
+    }
+    if (this.envMap) {
+      this.envMap.dispose();
+      this.envMap = null;
+    }
 
     this.sharedShadowGeo.dispose();
     this.sharedDiceGeo.dispose();

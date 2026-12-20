@@ -43,8 +43,25 @@ const BUNDLED_V2_FILES = new Set<string>([
   'events/event_gothic_grok.webp',
 ]);
 
-/** Populated automatically when expression standees are bundled in `public/assets_v2/expressions/` */
-const BUNDLED_EXPRESSION_FILES = new Set<string>([]);
+/** All 16 official expression standees bundled under `public/assets_v2/expressions/` */
+const BUNDLED_EXPRESSION_FILES = new Set<string>([
+  'standee_gemini_angry.webp',
+  'standee_gemini_defeated.webp',
+  'standee_gemini_happy.webp',
+  'standee_chatgpt_angry.webp',
+  'standee_chatgpt_defeated.webp',
+  'standee_chatgpt_happy.webp',
+  'standee_claude_angry.webp',
+  'standee_claude_defeated.webp',
+  'standee_claude_happy.webp',
+  'standee_grok_angry.webp',
+  'standee_grok_defeated.webp',
+  'standee_grok_happy.webp',
+  'standee_deepseek_angry.webp',
+  'standee_deepseek_defeated.webp',
+  'standee_deepseek_happy.webp',
+  'standee_boss_jensen.webp',
+]);
 
 const availability: AssetAvailability = {
   v2Ready: true,
