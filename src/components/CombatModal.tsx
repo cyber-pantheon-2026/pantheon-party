@@ -394,7 +394,10 @@ export const CombatModal: React.FC<CombatModalProps> = ({
                   </div>
                 )}
 
-                <div style={{ display: 'grid', gridTemplateColumns: hasSmokeEscape ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)', gap: 10 }}>
+                <div
+                  className={`combat-defend-actions ${hasSmokeEscape ? 'has-escape' : ''}`}
+                  style={{ display: 'grid', gridTemplateColumns: hasSmokeEscape ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)', gap: 10 }}
+                >
                   <button
                     type="button"
                     className="pp-btn pp-btn-cyan"

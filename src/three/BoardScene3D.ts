@@ -181,9 +181,11 @@ interface ActiveDieAnim {
 
 const CAMERA_BASE_OFFSET = new THREE.Vector3(3.5, 14.5, 14.5);
 const DEFAULT_CAMERA_DIST = CAMERA_BASE_OFFSET.length(); // ~20.80
+const PORTRAIT_DEFAULT_CAMERA_DIST = 26.5;
 const CAMERA_DIR_UNIT = CAMERA_BASE_OFFSET.clone().normalize();
 const MIN_USER_DIST = 10.5;
 const MAX_USER_DIST = 29.0;
+const PORTRAIT_MAX_USER_DIST = 36.0;
 const PAN_CLAMP_X = 16.5;
 const PAN_CLAMP_Z = 11.8;
 
@@ -366,9 +368,15 @@ export class BoardScene3D {
   private currentState: GameState | null = null;
   private humanPlayerId = '';
 
-  // Click-vs-drag raycasting for fork tiles
+  // Click-vs-drag raycasting & mobile touch pan/pinch tracking
   private pointerDownPos = { x: 0, y: 0 };
   private pointerMovedSq = 0;
+  private activePointerIds = new Set<number>();
+  private gestureHadMultiTouch = false;
+  private pointerTouchActive = false;
+  private touchFallbackMode: 'none' | 'pan' | 'pinch' = 'none';
+  private touchFallbackLastPos = { x: 0, y: 0 };
+  private touchFallbackLastPinchDist = 0;
   private raycaster = new THREE.Raycaster();
   private pointerNdc = new THREE.Vector2();
 
@@ -418,7 +426,9 @@ export class BoardScene3D {
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.touchAction = 'none';
     this.renderer.domElement.dataset.testid = 'game-board-canvas';
+    this.container.style.touchAction = 'none';
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -437,17 +447,26 @@ export class BoardScene3D {
     pmremGenerator.dispose();
 
     this.camera = new THREE.PerspectiveCamera(40, this.width / this.height, 0.4, 180);
-    this.camera.position.copy(CAMERA_BASE_OFFSET);
+    const initialCamDist = this.getDefaultCameraDist();
+    this.camera.position.copy(CAMERA_DIR_UNIT).multiplyScalar(initialCamDist);
+    this.camera.position.y += 0.5;
+    if (this.width >= this.height) {
+      this.camera.position.copy(CAMERA_BASE_OFFSET);
+    }
     this.camera.lookAt(0, 0.5, 0);
 
-    // Mature Battle-Tested MapControls for silky RTS Pan & Zoom!
+    // Mature Battle-Tested MapControls for silky RTS Pan & Zoom (Desktop + Mobile Touch!)
     this.controls = new MapControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.screenSpacePanning = false;
     this.controls.enableRotate = true;
+    this.controls.touches = {
+      ONE: THREE.TOUCH.PAN,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
     this.controls.minDistance = 4.8;
-    this.controls.maxDistance = MAX_USER_DIST;
+    this.controls.maxDistance = this.getMaxCameraDist();
     this.controls.minPolarAngle = 0.35;
     this.controls.maxPolarAngle = 1.24;
     this.controls.target.set(0, 0.5, 0);
@@ -2126,11 +2145,19 @@ export class BoardScene3D {
     this.cameraTween = tl;
   }
 
+  private getDefaultCameraDist(): number {
+    return this.width < this.height ? PORTRAIT_DEFAULT_CAMERA_DIST : DEFAULT_CAMERA_DIST;
+  }
+
+  private getMaxCameraDist(): number {
+    return this.width < this.height ? PORTRAIT_MAX_USER_DIST : MAX_USER_DIST;
+  }
+
   private focusOnWorldPoint(
     wx: number,
     wy: number,
     wz: number,
-    distance = DEFAULT_CAMERA_DIST,
+    distance = this.getDefaultCameraDist(),
     duration = 0.62
   ): void {
     const tx = THREE.MathUtils.clamp(wx * 0.86, -PAN_CLAMP_X, PAN_CLAMP_X);
@@ -2139,7 +2166,10 @@ export class BoardScene3D {
     const target = new THREE.Vector3(tx, ty, tz);
     const camPos = target
       .clone()
-      .addScaledVector(CAMERA_DIR_UNIT, THREE.MathUtils.clamp(distance, MIN_USER_DIST, MAX_USER_DIST));
+      .addScaledVector(
+        CAMERA_DIR_UNIT,
+        THREE.MathUtils.clamp(distance, MIN_USER_DIST, this.getMaxCameraDist())
+      );
     this.tweenCameraTo(target, camPos, duration);
   }
 
@@ -2175,7 +2205,7 @@ export class BoardScene3D {
     this.closeUpActive = false;
     const active = this.currentState?.players[this.currentState.activePlayerIndex];
     const pos = active ? this.tilePositions.get(active.tileId) : undefined;
-    const dist = this.currentState?.phase === 'combat' ? 15.5 : DEFAULT_CAMERA_DIST;
+    const dist = this.currentState?.phase === 'combat' ? 15.5 : this.getDefaultCameraDist();
     if (pos) {
       this.focusOnWorldPoint(pos.x, pos.y, pos.z, dist, 0.55);
     } else {
@@ -2218,7 +2248,7 @@ export class BoardScene3D {
     const nextLen = THREE.MathUtils.clamp(
       offset.length() + delta,
       MIN_USER_DIST,
-      MAX_USER_DIST
+      this.getMaxCameraDist()
     );
     offset.setLength(nextLen);
     this.camera.position.copy(this.controls.target).add(offset);
@@ -2567,7 +2597,7 @@ export class BoardScene3D {
     ) {
       const pos = this.tilePositions.get(activePlayer.tileId);
       if (pos) {
-        const dist = state.phase === 'combat' ? 15.5 : DEFAULT_CAMERA_DIST;
+        const dist = state.phase === 'combat' ? 15.5 : this.getDefaultCameraDist();
         this.focusOnWorldPoint(pos.x, pos.y, pos.z, dist, this.speed === 2 ? 0.35 : 0.6);
       }
     }
@@ -3310,31 +3340,132 @@ export class BoardScene3D {
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
-    this.pointerDownPos = { x: e.clientX, y: e.clientY };
-    this.pointerMovedSq = 0;
+    if (e.pointerType === 'touch') {
+      this.pointerTouchActive = true;
+    }
+    this.activePointerIds.add(e.pointerId);
+    if (this.activePointerIds.size === 1) {
+      this.pointerDownPos = { x: e.clientX, y: e.clientY };
+      this.pointerMovedSq = 0;
+      this.gestureHadMultiTouch = false;
+    } else {
+      this.gestureHadMultiTouch = true;
+    }
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
-    const dx = e.clientX - this.pointerDownPos.x;
-    const dy = e.clientY - this.pointerDownPos.y;
-    this.pointerMovedSq = Math.max(this.pointerMovedSq, dx * dx + dy * dy);
+    if (this.activePointerIds.size > 1) {
+      this.gestureHadMultiTouch = true;
+    } else if (this.activePointerIds.size === 1) {
+      const dx = e.clientX - this.pointerDownPos.x;
+      const dy = e.clientY - this.pointerDownPos.y;
+      this.pointerMovedSq = Math.max(this.pointerMovedSq, dx * dx + dy * dy);
+    }
 
-    if (this.forkMarkers.size > 0) {
-      const rect = this.renderer.domElement.getBoundingClientRect();
-      const hit = this.raycastForkTile(e.clientX, e.clientY, rect);
-      this.renderer.domElement.style.cursor = hit !== null ? 'pointer' : 'grab';
-    } else {
-      this.renderer.domElement.style.cursor = 'grab';
+    if (e.pointerType !== 'touch') {
+      if (this.forkMarkers.size > 0) {
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        const hit = this.raycastForkTile(e.clientX, e.clientY, rect);
+        this.renderer.domElement.style.cursor = hit !== null ? 'pointer' : 'grab';
+      } else {
+        this.renderer.domElement.style.cursor = 'grab';
+      }
     }
   };
 
   private handlePointerUp = (e: PointerEvent): void => {
-    if (this.pointerMovedSq < 36 && this.forkMarkers.size > 0) {
+    const tapThresholdSq = e.pointerType === 'touch' ? 144 : 36;
+    const isSingleTap =
+      !this.gestureHadMultiTouch &&
+      this.activePointerIds.size <= 1 &&
+      this.pointerMovedSq < tapThresholdSq;
+
+    this.activePointerIds.delete(e.pointerId);
+    if (this.activePointerIds.size === 0) {
+      this.pointerTouchActive = false;
+    }
+
+    if (isSingleTap && this.forkMarkers.size > 0) {
       const rect = this.renderer.domElement.getBoundingClientRect();
       const hitTile = this.raycastForkTile(e.clientX, e.clientY, rect);
       if (hitTile !== null) {
         this.callbacks.onChooseBranch(hitTile);
       }
+    }
+  };
+
+  private handlePointerCancel = (e: PointerEvent): void => {
+    this.activePointerIds.delete(e.pointerId);
+    if (this.activePointerIds.size === 0) {
+      this.pointerTouchActive = false;
+      this.gestureHadMultiTouch = false;
+    }
+  };
+
+  // Fallback raw TouchEvent handler for environments dispatching synthetic TouchEvents without PointerEvents.
+  // When PointerEvents are active (standard mobile Chrome/Safari), MapControls handles 1-finger Pan & 2-finger Pinch natively with zero double-handling.
+  private handleTouchStart = (e: TouchEvent): void => {
+    if (this.pointerTouchActive) return;
+    if (e.touches.length === 1) {
+      this.touchFallbackMode = 'pan';
+      this.touchFallbackLastPos = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+      };
+    } else if (e.touches.length >= 2) {
+      this.touchFallbackMode = 'pinch';
+      this.gestureHadMultiTouch = true;
+      this.touchFallbackLastPinchDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+    }
+  };
+
+  private handleTouchMove = (e: TouchEvent): void => {
+    // Prevent browser page scroll / viewport pinch-zoom while interacting with 3D canvas
+    if (e.cancelable) {
+      e.preventDefault();
+    }
+    if (this.pointerTouchActive) return;
+
+    if (e.touches.length === 1 && this.touchFallbackMode === 'pan') {
+      const x = e.touches[0].clientX;
+      const y = e.touches[0].clientY;
+      const dxPx = x - this.touchFallbackLastPos.x;
+      const dyPx = y - this.touchFallbackLastPos.y;
+      this.touchFallbackLastPos = { x, y };
+
+      const dist = this.camera.position.distanceTo(this.controls.target);
+      const scale = (dist * 1.15) / Math.max(320, this.height);
+      this.pan(-dxPx * scale, -dyPx * scale);
+    } else if (e.touches.length >= 2) {
+      const pinchDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      if (this.touchFallbackMode === 'pinch' && this.touchFallbackLastPinchDist > 0) {
+        const deltaPx = pinchDist - this.touchFallbackLastPinchDist;
+        this.zoom(-deltaPx * 0.06);
+      }
+      this.touchFallbackMode = 'pinch';
+      this.touchFallbackLastPinchDist = pinchDist;
+    }
+  };
+
+  private handleTouchEnd = (e: TouchEvent): void => {
+    if (e.touches.length === 0) {
+      this.touchFallbackMode = 'none';
+      this.touchFallbackLastPinchDist = 0;
+      if (this.activePointerIds.size === 0) {
+        this.pointerTouchActive = false;
+      }
+    } else if (!this.pointerTouchActive && e.touches.length === 1) {
+      this.touchFallbackMode = 'pan';
+      this.touchFallbackLastPos = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+      };
     }
   };
 
@@ -3374,6 +3505,11 @@ export class BoardScene3D {
     dom.addEventListener('pointerdown', this.handlePointerDown);
     dom.addEventListener('pointermove', this.handlePointerMove);
     dom.addEventListener('pointerup', this.handlePointerUp);
+    dom.addEventListener('pointercancel', this.handlePointerCancel);
+    dom.addEventListener('touchstart', this.handleTouchStart, { passive: true });
+    dom.addEventListener('touchmove', this.handleTouchMove, { passive: false });
+    dom.addEventListener('touchend', this.handleTouchEnd, { passive: true });
+    dom.addEventListener('touchcancel', this.handleTouchEnd, { passive: true });
   }
 
   private setupResizeObserver(): void {
@@ -3397,6 +3533,7 @@ export class BoardScene3D {
     const dpr = this.resolvePixelRatio();
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+    this.controls.maxDistance = this.getMaxCameraDist();
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(this.width, this.height, false);
     if (this.composer) {
@@ -3428,6 +3565,11 @@ export class BoardScene3D {
     dom.removeEventListener('pointerdown', this.handlePointerDown);
     dom.removeEventListener('pointermove', this.handlePointerMove);
     dom.removeEventListener('pointerup', this.handlePointerUp);
+    dom.removeEventListener('pointercancel', this.handlePointerCancel);
+    dom.removeEventListener('touchstart', this.handleTouchStart);
+    dom.removeEventListener('touchmove', this.handleTouchMove);
+    dom.removeEventListener('touchend', this.handleTouchEnd);
+    dom.removeEventListener('touchcancel', this.handleTouchEnd);
     this.controls.removeEventListener('start', this.handleControlsStart);
     this.controls.dispose();
 

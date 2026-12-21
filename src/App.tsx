@@ -117,7 +117,9 @@ export const App: React.FC = () => {
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('balanced');
   const [recenterSeq, setRecenterSeq] = useState(0);
   const [v2ArtRevision, setV2ArtRevision] = useState(0);
-  const [feedCollapsed, setFeedCollapsed] = useState(false);
+  const [feedCollapsed, setFeedCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 900,
+  );
   const [activeBannerCutIn, setActiveBannerCutIn] = useState<CutInEvent | null>(null);
 
   const recordedMatchRef = useRef<number | null>(null);
@@ -763,10 +765,12 @@ export const App: React.FC = () => {
               partyAudio.playSfx('click');
               setShowRules(true);
             }}
+            title={t.winningConditionBtn}
+            aria-label={t.winningConditionBtn}
             data-testid="topbar-rules-btn"
           >
             <span className="pop-q-badge">?</span>
-            <span>{t.winningConditionBtn}</span>
+            <span className="mobile-hide-label">{t.winningConditionBtn}</span>
           </button>
         </div>
 
@@ -831,9 +835,11 @@ export const App: React.FC = () => {
             type="button"
             className="pop-util-pill"
             onClick={handleRecenterCamera}
+            title={t.recenterBtn}
+            aria-label={t.recenterBtn}
             data-testid="recenter-camera-btn"
           >
-            🎯 {t.recenterBtn}
+            🎯<span className="mobile-hide-label"> {t.recenterBtn}</span>
           </button>
 
           <button
@@ -841,6 +847,7 @@ export const App: React.FC = () => {
             className="pop-util-pill"
             onClick={handleToggleMute}
             title={muted ? t.soundOff : t.soundOn}
+            aria-label={muted ? t.soundOff : t.soundOn}
             data-testid="topbar-mute-btn"
           >
             {muted ? '🔇' : '🔊'}
@@ -850,9 +857,11 @@ export const App: React.FC = () => {
             type="button"
             className="pop-util-pill"
             onClick={handleBackToLobby}
+            title={t.backToLobby}
+            aria-label={t.backToLobby}
             data-testid="topbar-lobby-btn"
           >
-            🏠 {t.backToLobby}
+            🏠<span className="mobile-hide-label"> {t.backToLobby}</span>
           </button>
         </div>
       </header>

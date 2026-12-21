@@ -3070,3 +3070,1188 @@ button:disabled {
     height: 108px;
   }
 }
+
+/* ==================================================
+   MOBILE RWD (<= 900px, optimized for 390x844 portrait)
+   Desktop (>= 1024px) remains 100% UNCHANGED!
+================================================== */
+
+@media (max-width: 900px) {
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    overflow-x: hidden;
+  }
+
+  .mobile-hide-label {
+    display: none;
+  }
+
+  /* ---------------------------
+     1. LOBBY SCREEN MOBILE RWD
+  --------------------------- */
+
+  .lobby-root {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 12px calc(22px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .lobby-bg-img,
+  .lobby-bg-vignette {
+    position: fixed;
+    inset: 0;
+  }
+
+  .lobby-content {
+    height: auto;
+    min-height: 100%;
+    width: 100%;
+    max-width: 100%;
+    gap: 10px;
+  }
+
+  .lobby-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .lobby-brand {
+    gap: 2px;
+  }
+
+  .lobby-brand-tag {
+    font-size: 10px;
+    letter-spacing: 0.14em;
+  }
+
+  .lobby-title {
+    font-size: 24px;
+    letter-spacing: 0.05em;
+    line-height: 1.08;
+  }
+
+  .lobby-subtitle {
+    font-size: 12px;
+  }
+
+  .lobby-top-actions {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .career-strip {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 11px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .career-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .career-metric {
+    white-space: nowrap;
+    flex-shrink: 0;
+    gap: 4px;
+  }
+
+  .career-metric span,
+  .career-metric strong {
+    white-space: nowrap;
+  }
+
+  .career-metric strong {
+    font-size: 13px;
+  }
+
+  .locale-pill-group {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 2px;
+  }
+
+  .locale-pill {
+    padding: 4px 9px;
+    font-size: 11px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .lobby-top-actions .pp-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    border-radius: 10px;
+  }
+
+  /* Single-column stacked lobby main */
+  .lobby-main {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 12px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .lobby-showcase {
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    gap: 10px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    border-radius: 16px;
+  }
+
+  .showcase-portrait-wrap {
+    width: 100%;
+    height: 152px;
+    padding: 8px;
+    border-radius: 12px;
+  }
+
+  .showcase-portrait {
+    max-height: 136px;
+  }
+
+  .showcase-standee-pip {
+    width: 52px;
+    height: 52px;
+    bottom: 8px;
+    right: 8px;
+    border-radius: 10px;
+  }
+
+  .showcase-details {
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .showcase-name-row {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .showcase-name {
+    font-size: 21px;
+  }
+
+  .showcase-title {
+    font-size: 12px;
+  }
+
+  .stat-bars {
+    gap: 6px 10px;
+  }
+
+  .stat-label-row {
+    font-size: 11px;
+  }
+
+  .skill-box {
+    padding: 8px 10px;
+    border-radius: 10px;
+  }
+
+  .skill-box-head {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .skill-name {
+    font-size: 13px;
+  }
+
+  .skill-desc {
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+
+  .lobby-right {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .roster-panel,
+  .cta-panel {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 12px;
+    gap: 10px;
+    border-radius: 16px;
+  }
+
+  .section-label {
+    font-size: 12px;
+    gap: 6px;
+  }
+
+  .roster-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .roster-card {
+    min-width: 0;
+    width: 100%;
+    padding: 7px 4px 8px;
+    border-radius: 12px;
+    gap: 4px;
+  }
+
+  .roster-card img {
+    width: 58px;
+    height: 58px;
+    max-width: 100%;
+    border-radius: 9px;
+  }
+
+  .roster-card-name {
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .rivals-preview {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .rival-chip {
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 7px 5px;
+    gap: 4px;
+    border-radius: 10px;
+  }
+
+  .rival-chip img {
+    width: 36px;
+    height: 36px;
+  }
+
+  .rival-chip-info {
+    width: 100%;
+    align-items: center;
+  }
+
+  .rival-chip-name {
+    font-size: 11px;
+    max-width: 100%;
+  }
+
+  .rival-chip-sub {
+    font-size: 9.5px;
+    white-space: nowrap;
+  }
+
+  .cta-solo-btn {
+    padding: 13px 16px;
+    font-size: 16px;
+    border-radius: 12px;
+  }
+
+  .cta-solo-sub {
+    font-size: 11px;
+  }
+
+  .cta-multi-btn {
+    padding: 10px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  /* -------------------------------------
+     2. 3D BATTLE BOARD MOBILE HUD
+  ------------------------------------- */
+
+  .game-shell-3d {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .board-3d-canvas-layer {
+    width: 100%;
+    height: 100dvh;
+    touch-action: none;
+  }
+
+  /* Compact 2-Row Top HUD Bar */
+  .pop-top-hud {
+    flex-wrap: wrap;
+    align-items: center;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 4px;
+    gap: 5px 6px;
+  }
+
+  .pop-top-left,
+  .pop-top-right {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .pop-top-center {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: 100%;
+    justify-content: center;
+  }
+
+  .pop-round-pill {
+    padding: 2px 8px 2px 4px;
+    gap: 5px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--ink-black);
+  }
+
+  .pop-round-num {
+    font-size: 13px;
+    padding: 1px 6px;
+    border-width: 2px;
+  }
+
+  .pop-round-label {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .pop-condition-btn {
+    padding: 3px 4px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--ink-black);
+    gap: 0;
+  }
+
+  .pop-q-badge {
+    width: 20px;
+    height: 20px;
+    font-size: 12px;
+  }
+
+  .pop-util-pill {
+    padding: 4px 8px;
+    font-size: 11px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--ink-black);
+    white-space: nowrap;
+  }
+
+  .pop-ticker-bar {
+    max-width: 100%;
+    width: 100%;
+    justify-content: center;
+    padding: 3px 10px;
+    font-size: 11px;
+    gap: 6px;
+    border-radius: 999px;
+  }
+
+  .pop-ticker-boss-cd {
+    font-size: 9.5px;
+    padding: 1px 6px;
+    margin-left: 2px;
+    flex-shrink: 0;
+  }
+
+  .pop-ticker-sub {
+    font-size: 11px;
+  }
+
+  /* 4-Player Status Reflow: Compact 4-Cell Horizontal Top Strip! */
+  .pop-left-stack {
+    top: calc(64px + env(safe-area-inset-top, 0px));
+    left: 6px;
+    right: 6px;
+    width: auto;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .pop-hud-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    padding: 4px 4px 5px;
+    border-radius: 10px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--ink-black);
+    min-width: 0;
+  }
+
+  .pop-hud-row.active-turn {
+    transform: translateY(2px) scale(1.02);
+    box-shadow:
+      0 2px 0 var(--ink-black),
+      0 0 12px rgba(253, 224, 71, 0.72),
+      inset 0 0 8px rgba(255, 46, 136, 0.25);
+  }
+
+  .pop-active-chevron {
+    display: none;
+  }
+
+  .pop-avatar-cluster {
+    width: 38px;
+    height: 38px;
+    margin: 0 auto;
+  }
+
+  .pop-avatar-frame {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--ink-black);
+  }
+
+  .pop-ko-stamp {
+    font-size: 12px;
+  }
+
+  .pop-rank-badge {
+    top: -6px;
+    left: -13px;
+    font-size: 10px;
+  }
+
+  .pop-you-tag {
+    top: -6px;
+    right: -14px;
+    font-size: 8px;
+    padding: 0 4px;
+    border-width: 1.5px;
+  }
+
+  .pop-hp-fraction {
+    bottom: -4px;
+    left: -11px;
+  }
+
+  .pop-hp-curr {
+    font-size: 14px;
+    -webkit-text-stroke: 2px var(--ink-black);
+  }
+
+  .pop-hp-slash,
+  .pop-hp-max {
+    font-size: 9px;
+  }
+
+  .pop-hud-info {
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .pop-name-pill {
+    padding: 1px 4px;
+    gap: 2px;
+    justify-content: center;
+  }
+
+  .pop-name-text {
+    font-size: 10px;
+  }
+
+  .pop-shield-chip,
+  .pop-cards-chip {
+    font-size: 9px;
+    flex-shrink: 0;
+  }
+
+  .pop-coin-stars-row {
+    gap: 2px;
+    padding: 0 1px;
+    justify-content: space-between;
+  }
+
+  .pop-coin-badge {
+    gap: 2px;
+  }
+
+  .pop-coin-disc {
+    width: 13px;
+    height: 13px;
+    font-size: 8px;
+    border-width: 1.5px;
+  }
+
+  .pop-coin-val {
+    font-size: 11px;
+  }
+
+  .pop-stars-trio {
+    gap: 0;
+  }
+
+  .pop-star-svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .pop-buff-strip {
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .pop-micro-tag {
+    font-size: 8px;
+    padding: 0 3px;
+    border-width: 1px;
+  }
+
+  /* Branch Hint Banner below 4-player strip */
+  .branch-hint-banner {
+    top: calc(156px + env(safe-area-inset-top, 0px)) !important;
+    padding: 5px 12px !important;
+    font-size: 12px !important;
+    max-width: calc(100vw - 20px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Compact Mini Feed tucked neatly below top-right of player strip */
+  .pop-mini-feed {
+    top: calc(154px + env(safe-area-inset-top, 0px));
+    right: 6px;
+    bottom: auto;
+    width: 176px;
+    z-index: 20;
+  }
+
+  .pop-mini-feed-toggle {
+    font-size: 10px;
+    padding: 2px 8px;
+  }
+
+  .pop-toast-pill {
+    font-size: 10px;
+    padding: 4px 7px;
+  }
+
+  /* Shrunk Bottom-Left Protagonist Bust (sits cleanly above hand rail, never blocks board/cards) */
+  .hero-bust-anchor {
+    bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+    left: 4px;
+    width: 86px;
+    height: 94px;
+    z-index: 18;
+  }
+
+  .hero-bust-stats-pill {
+    bottom: 0;
+    left: 2px;
+    padding: 2px 6px;
+    gap: 4px;
+    font-size: 9px;
+    white-space: nowrap;
+    border-width: 1.5px;
+  }
+
+  /* Bottom-Right Thumb-Friendly SKILL + GO/Dice Dock (above hand rail, zero card overlap) */
+  .pop-action-dock {
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+    right: 10px;
+    gap: 8px;
+    align-items: flex-end;
+    z-index: 26;
+  }
+
+  .pop-skill-col {
+    gap: 4px;
+    margin-bottom: 2px;
+  }
+
+  .pop-roll-result-chip {
+    padding: 3px 9px;
+    font-size: 11px;
+    white-space: nowrap;
+    border-width: 2px;
+  }
+
+  .pop-skill-pill {
+    min-width: 88px;
+    padding: 6px 12px;
+    border-width: 3px;
+    box-shadow: 0 3px 0 var(--ink-black), 0 6px 14px rgba(255, 46, 136, 0.42);
+  }
+
+  .pop-skill-label {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .pop-skill-meta {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+
+  .pop-playcard-pill {
+    padding: 3px 9px;
+    font-size: 10px;
+    border-width: 2px;
+    white-space: nowrap;
+  }
+
+  .pop-move-orb {
+    width: 78px;
+    height: 78px;
+    border-width: 3.5px;
+  }
+
+  .pop-orb-die-bg {
+    width: 52px;
+    height: 52px;
+  }
+
+  .pop-move-orb-main {
+    font-size: 18px;
+  }
+
+  .pop-move-orb-main.idle-val {
+    font-size: 20px;
+  }
+
+  .pop-move-orb-sub {
+    font-size: 9px;
+    margin-top: 1px;
+  }
+
+  .pop-move-orb-sub.idle-label {
+    max-width: 64px;
+  }
+
+  .pop-move-orb-icon {
+    font-size: 16px;
+  }
+
+  /* Smooth Horizontal Scrollable Bottom Hand Card Rail */
+  .pop-hand-stage {
+    left: 0;
+    right: 0;
+    bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    padding-bottom: 0;
+    z-index: 25;
+  }
+
+  .pop-hand-arc {
+    width: 100%;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 8px;
+    padding: 6px 12px 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    pointer-events: auto;
+    scrollbar-width: none;
+  }
+
+  .pop-hand-arc::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pop-empty-hand-pill {
+    margin: 0 auto 8px;
+    padding: 6px 14px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .pop-hand-card {
+    flex: 0 0 auto;
+    width: 88px;
+    height: 110px;
+    margin-left: 0;
+    border-width: 2.5px;
+    border-radius: 10px;
+    box-shadow: 0 3px 0 var(--ink-black), 0 6px 12px rgba(0, 0, 0, 0.55);
+    transform: none !important;
+    scroll-snap-align: start;
+  }
+
+  .pop-hand-card:active:not(:disabled) {
+    transform: scale(0.96) !important;
+  }
+
+  .pop-card-badge {
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    font-size: 10px;
+    border-width: 1.5px;
+  }
+
+  .pop-card-status {
+    top: 3px;
+    right: 3px;
+    font-size: 7.5px;
+    padding: 1px 4px;
+    border-width: 1px;
+  }
+
+  .pop-card-art-frame {
+    height: 46px;
+    border-bottom-width: 2px;
+  }
+
+  .pop-card-title-bar {
+    padding: 2px 4px;
+    font-size: 10px;
+    border-bottom-width: 1.5px;
+  }
+
+  .pop-card-desc-box {
+    padding: 3px 4px;
+    font-size: 8.5px;
+    line-height: 1.2;
+    -webkit-line-clamp: 3;
+  }
+
+  /* Inline Target Picker Popover cleanly above SKILL/GO dock */
+  .target-picker-popover {
+    min-width: 0;
+    width: calc(100vw - 20px);
+    max-width: 370px;
+    bottom: calc(100% + 96px);
+    padding: 12px;
+    border-radius: 14px;
+    gap: 8px;
+  }
+
+  .target-picker-head {
+    font-size: 13px;
+  }
+
+  .target-rival-btn {
+    padding: 6px 9px;
+    gap: 6px;
+  }
+
+  .target-rival-btn img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .dice-pick-btn {
+    width: 40px;
+    height: 40px;
+    font-size: 16px;
+  }
+
+  /* -------------------------------------
+     3. MODALS, MINIGAMES & OVERLAYS (390x844)
+  ------------------------------------- */
+
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-card {
+    max-width: 100%;
+    max-height: 90dvh;
+    padding: 14px 14px;
+    border-radius: 16px;
+    gap: 12px;
+  }
+
+  .modal-title {
+    font-size: 17px;
+  }
+
+  .rules-tabs {
+    gap: 6px;
+  }
+
+  .rules-tabs .pp-btn {
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+  }
+
+  .rules-body {
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  /* Shop Modal: Single-column stack */
+  .shop-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .shop-item-card {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  /* Combat Modal */
+  .combat-fighters {
+    grid-template-columns: 1fr 34px 1fr;
+    gap: 6px;
+  }
+
+  .fighter-card {
+    padding: 8px 6px;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .fighter-portrait {
+    width: 72px;
+    height: 72px;
+  }
+
+  .combat-vs {
+    font-size: 19px;
+  }
+
+  .roll-breakdown-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .roll-box {
+    padding: 9px 10px;
+  }
+
+  .combat-defend-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .combat-defend-actions.has-escape > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  /* Victory Podium Modal */
+  .podium-hero {
+    flex-direction: column;
+    text-align: center;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .podium-hero img {
+    width: 88px;
+    height: 88px;
+  }
+
+  .ranking-table {
+    font-size: 12px;
+  }
+
+  .ranking-table th,
+  .ranking-table td {
+    padding: 6px 4px;
+  }
+
+  /* Level-Up Prompt Banner */
+  .prompt-banner {
+    width: calc(100vw - 24px);
+    padding: 18px 16px;
+    border-radius: 18px;
+  }
+
+  .prompt-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .pop-cta-btn {
+    padding: 10px 18px;
+    font-size: 14px;
+  }
+
+  /* 2D Pop-Comic Cut-In Overlay (Duel Prompt + Banner Flash) */
+  .cutin-band {
+    height: clamp(236px, 44dvh, 340px);
+  }
+
+  .cutin-caution-stripe {
+    height: 16px;
+  }
+
+  .cutin-stat-column {
+    left: 10px;
+    gap: 6px;
+  }
+
+  .cutin-stat-row {
+    gap: 5px;
+  }
+
+  .cutin-stat-svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .cutin-stat-num {
+    font-size: 20px;
+  }
+
+  .cutin-actor-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+
+  .cutin-character-img {
+    max-width: 70vw;
+    max-height: 260px;
+  }
+
+  .cutin-shout {
+    -webkit-text-stroke: 4px #0e0c16;
+  }
+
+  .cutin-shout.pos-1 { top: 8%; left: 74px; font-size: 22px; }
+  .cutin-shout.pos-2 { top: 10%; right: 12px; font-size: 18px; }
+  .cutin-shout.pos-3 { top: 38%; right: 8px; font-size: 20px; }
+  .cutin-shout.pos-4 { top: 52%; left: 72px; font-size: 18px; }
+  .cutin-shout.pos-5 { bottom: 12%; left: 74px; font-size: 20px; }
+  .cutin-shout.pos-6 { bottom: 10%; right: 10px; font-size: 20px; }
+
+  .cutin-banner-caption {
+    max-width: 92vw;
+    padding: 6px 16px;
+    bottom: 10px;
+  }
+
+  .cutin-banner-headline {
+    font-size: 16px;
+  }
+
+  .cutin-banner-subline {
+    font-size: 11px;
+  }
+
+  .cutin-action-circles {
+    bottom: -38px;
+    gap: 28px;
+  }
+
+  .cutin-circle-btn {
+    width: 90px;
+    height: 90px;
+    border-width: 3.5px;
+  }
+
+  .cutin-circle-main {
+    font-size: 16px;
+  }
+
+  .cutin-circle-sub {
+    font-size: 10px;
+  }
+
+  /* Roulette Carnival Wheel Modal */
+  .roulette-modal-card {
+    width: calc(100vw - 20px);
+    max-height: 92dvh;
+    overflow-y: auto;
+    padding: 14px 14px 16px;
+    gap: 10px;
+    border-radius: 20px;
+  }
+
+  .roulette-title-badge {
+    font-size: 16px;
+    padding: 4px 14px;
+  }
+
+  .roulette-subtitle {
+    font-size: 12px;
+  }
+
+  .roulette-stage {
+    width: min(276px, 72vw);
+  }
+
+  .roulette-result-box {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .roulette-result-icon {
+    font-size: 28px;
+  }
+
+  .roulette-result-title {
+    font-size: 15px;
+  }
+
+  .roulette-result-desc {
+    font-size: 12px;
+  }
+
+  /* Center AI-Girl Sandwich 2-Choice Event Overlay */
+  .sandwich-top-ticker {
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    max-width: 94vw;
+    padding: 6px 14px;
+    font-size: 13px;
+    white-space: normal;
+    text-align: center;
+    border-radius: 12px;
+    gap: 6px;
+  }
+
+  .sandwich-host-stage {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+    height: 36dvh;
+  }
+
+  .sandwich-host-portrait {
+    max-width: 82vw;
+  }
+
+  .sandwich-cards-stage {
+    width: 100%;
+    max-width: 374px;
+    padding: 0 8px;
+    gap: 10px;
+    margin-top: 24dvh;
+    align-items: stretch;
+  }
+
+  .sandwich-center-spacer {
+    display: none;
+  }
+
+  .sandwich-choice-card {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    height: 268px;
+    border-width: 3px;
+    outline-width: 2px;
+    border-radius: 14px;
+  }
+
+  .sandwich-omen-badge {
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
+    top: 6px;
+    left: 6px;
+    border-width: 2px;
+  }
+
+  .sandwich-card-art {
+    height: 48%;
+  }
+
+  .sandwich-orange-pill {
+    padding: 3px 14px;
+    font-size: 12px;
+    white-space: nowrap;
+    border-width: 2px;
+  }
+
+  .sandwich-card-body {
+    padding: 16px 10px 10px;
+    gap: 3px;
+  }
+
+  .sandwich-card-title {
+    font-size: 13px;
+  }
+
+  .sandwich-card-desc {
+    font-size: 11px;
+    line-height: 1.32;
+  }
+
+  /* Tarot Flip & Gift Box Modal */
+  .fortune-modal-card,
+  .gift-modal-card {
+    width: calc(100vw - 24px);
+    padding: 16px;
+    gap: 12px;
+    border-radius: 20px;
+  }
+
+  .fortune-title-badge,
+  .gift-title-badge {
+    font-size: 15px;
+    padding: 4px 14px;
+  }
+
+  .tarot-scene {
+    width: 200px;
+    height: 276px;
+  }
+}
+
+@media (max-width: 370px) {
+  .pop-top-hud {
+    padding-left: 5px;
+    padding-right: 5px;
+    gap: 4px;
+  }
+
+  .pop-util-pill {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+
+  .pop-hud-row {
+    padding: 3px 3px 4px;
+  }
+
+  .pop-move-orb {
+    width: 72px;
+    height: 72px;
+  }
+
+  .pop-skill-pill {
+    min-width: 80px;
+    padding: 5px 9px;
+  }
+}
