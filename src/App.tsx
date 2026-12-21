@@ -39,6 +39,13 @@ import { ShopModal } from './components/ShopModal';
 import { VictoryModal } from './components/VictoryModal';
 import { RulesModal } from './components/RulesModal';
 import { CloudSaveModal } from './components/CloudSaveModal';
+import { MultiplayerModal } from './components/MultiplayerModal';
+import {
+  partyRealtime,
+  sanitizeCharacterId,
+  type RealtimeConnectionState,
+  type RealtimeRoom,
+} from './net/partyRealtime';
 import type { GraphicsQuality, ScenePerfMetrics } from './three/BoardScene3D';
 
 interface BoardCameraApi {
@@ -107,6 +114,79 @@ function buildSoloMatch(selectedCharacter: CharacterId, locale: Locale): GameSta
   });
 }
 
+function buildOnlineMatch(
+  room: RealtimeRoom,
+  seed: number,
+  locale: Locale,
+): GameState {
+  const takenByHumans = new Set<CharacterId>();
+  for (const seat of room.seats) {
+    if (!seat.isBot && seat.connected && seat.socketId) {
+      takenByHumans.add(sanitizeCharacterId(seat.characterId));
+    }
+  }
+  const aiPool = CHARACTER_LIST.map((c) => c.id).filter(
+    (id) => !takenByHumans.has(id),
+  );
+  let fallbackIdx = 0;
+
+  const players = Array.from({ length: 4 }, (_, seatIndex) => {
+    const seat = room.seats.find((s) => s.seatIndex === seatIndex);
+    const isHuman = Boolean(seat && !seat.isBot && seat.connected && seat.socketId);
+    if (isHuman && seat) {
+      const charId = sanitizeCharacterId(seat.characterId);
+      const def = getCharacterDef(charId);
+      return {
+        id: `seat-${seatIndex + 1}`,
+        name: seat.name.trim() || pickText(def.name, locale),
+        characterId: charId,
+        isAi: false,
+        connected: true,
+      };
+    }
+
+    const aiCharId =
+      aiPool.shift() ??
+      CHARACTER_LIST[fallbackIdx++ % CHARACTER_LIST.length].id;
+    const aiDef = getCharacterDef(aiCharId);
+    return {
+      id: `seat-${seatIndex + 1}`,
+      name: pickText(aiDef.name, locale),
+      characterId: aiCharId,
+      isAi: true,
+      connected: true,
+    };
+  });
+
+  return createInitialGameState({
+    seed,
+    roomCode: room.code,
+    maxTurns: 30,
+    players,
+  });
+}
+
+function mapRealtimeError(rawError: unknown, locale: Locale): string {
+  const t = UI_STRINGS[locale];
+  const msg = String(rawError ?? '').toLowerCase();
+  if (msg.includes('not_found') || msg.includes('not found') || msg.includes('no room')) {
+    return t.mpErrRoomNotFound;
+  }
+  if (msg.includes('full') || msg.includes('capacity')) {
+    return t.mpErrRoomFull;
+  }
+  if (
+    msg.includes('timeout') ||
+    msg.includes('connect') ||
+    msg.includes('xhr') ||
+    msg.includes('websocket') ||
+    msg.includes('network')
+  ) {
+    return t.mpErrConnect;
+  }
+  return t.mpErrGeneric;
+}
+
 export const App: React.FC = () => {
   const [save, setSave] = useState<PartySaveData>(() => loadLocalSave());
   const [screen, setScreen] = useState<'lobby' | 'game'>('lobby');
@@ -114,6 +194,16 @@ export const App: React.FC = () => {
   const [picker, setPicker] = useState<PendingPickerState>(null);
   const [showRules, setShowRules] = useState(false);
   const [showCloudSave, setShowCloudSave] = useState(false);
+  const [showMultiplayer, setShowMultiplayer] = useState(false);
+  const [mpConnState, setMpConnState] =
+    useState<RealtimeConnectionState>('disconnected');
+  const [mpPingMs, setMpPingMs] = useState<number | null>(null);
+  const [mpSocketId, setMpSocketId] = useState<string | null>(null);
+  const [onlineRoom, setOnlineRoom] = useState<RealtimeRoom | null>(null);
+  const [mySeatIndex, setMySeatIndex] = useState<number | null>(null);
+  const [mpBusy, setMpBusy] = useState(false);
+  const [mpError, setMpError] = useState<string | null>(null);
+  const [mpNotice, setMpNotice] = useState<string | null>(null);
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('balanced');
   const [recenterSeq, setRecenterSeq] = useState(0);
   const [v2ArtRevision, setV2ArtRevision] = useState(0);
@@ -128,10 +218,50 @@ export const App: React.FC = () => {
   const stateRef = useRef<GameState | null>(null);
   stateRef.current = gameState;
 
+  const isOnline = Boolean(onlineRoom);
+  const isOnlineHost = Boolean(
+    onlineRoom && mpSocketId && onlineRoom.hostId === mpSocketId,
+  );
+  const isOnlineGuest = isOnline && !isOnlineHost;
+  const myPlayerId =
+    isOnline && mySeatIndex !== null
+      ? `seat-${mySeatIndex + 1}`
+      : HUMAN_PLAYER_ID;
+
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  const onlineRoomRef = useRef(onlineRoom);
+  onlineRoomRef.current = onlineRoom;
+  const isOnlineHostRef = useRef(isOnlineHost);
+  isOnlineHostRef.current = isOnlineHost;
+  const isOnlineGuestRef = useRef(isOnlineGuest);
+  isOnlineGuestRef.current = isOnlineGuest;
+  const myPlayerIdRef = useRef(myPlayerId);
+  myPlayerIdRef.current = myPlayerId;
+  const activeBannerCutInRef = useRef(activeBannerCutIn);
+  activeBannerCutInRef.current = activeBannerCutIn;
+  const lastBroadcastKeyRef = useRef<string>('');
+  const lastBroadcastAtRef = useRef<number>(0);
+  const syncTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
   const locale: Locale = save.locale;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const speed: 1 | 2 = save.speed;
   const muted: boolean = save.muted;
   const t = UI_STRINGS[locale];
+
+  const showTransientNotice = useCallback((msg: string) => {
+    setMpNotice(msg);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setMpNotice(null);
+      noticeTimerRef.current = null;
+    }, 4200);
+  }, []);
 
   // Probe optional v2 Astral Party art pack once on mount and auto-upgrade cleanly
   useEffect(() => {
@@ -169,10 +299,10 @@ export const App: React.FC = () => {
     const cutIn = gameState?.lastCutIn;
     if (!cutIn || cutIn.seq <= lastCutInSeqRef.current) return undefined;
     lastCutInSeqRef.current = cutIn.seq;
-    // Skip banner flash if interactive duel prompt is already up for human
+    // Skip banner flash if interactive duel prompt is already up for local human
     if (
       gameState?.phase === 'prompt_duel' &&
-      gameState.pendingDuel?.attackerId === HUMAN_PLAYER_ID
+      gameState.pendingDuel?.attackerId === myPlayerId
     ) {
       return undefined;
     }
@@ -182,7 +312,7 @@ export const App: React.FC = () => {
       setActiveBannerCutIn((curr) => (curr?.seq === cutIn.seq ? null : curr));
     }, duration);
     return () => window.clearTimeout(timer);
-  }, [gameState?.lastCutIn, gameState?.phase, gameState?.pendingDuel?.attackerId, speed]);
+  }, [gameState?.lastCutIn, gameState?.phase, gameState?.pendingDuel?.attackerId, myPlayerId, speed]);
 
   // Bind Spacebar to recenter the 3D camera during gameplay!
   useEffect(() => {
@@ -242,6 +372,13 @@ export const App: React.FC = () => {
   const startSoloMatch = useCallback(() => {
     partyAudio.unlock();
     partyAudio.playSfx('skill');
+    if (onlineRoomRef.current) {
+      void partyRealtime.leaveRoom();
+      setOnlineRoom(null);
+      setMySeatIndex(null);
+    }
+    setShowMultiplayer(false);
+    setMpError(null);
     recordedMatchRef.current = null;
     lastCutInSeqRef.current = 0;
     setActiveBannerCutIn(null);
@@ -251,7 +388,7 @@ export const App: React.FC = () => {
     setScreen('game');
   }, [save.locale, save.selectedCharacter]);
 
-  const dispatchGameAction = useCallback(
+  const executeLocalAction = useCallback(
     (action: ClientAction, explicitActorId?: string) => {
       setGameState((prev) => {
         if (!prev || prev.phase === 'game_over') return prev;
@@ -305,12 +442,452 @@ export const App: React.FC = () => {
     [],
   );
 
+  const dispatchGameAction = useCallback(
+    (action: ClientAction, explicitActorId?: string) => {
+      // Guest in an online room forwards all interactive actions to the authoritative Host
+      if (isOnlineGuestRef.current) {
+        const actorId = explicitActorId ?? myPlayerIdRef.current;
+        if (action.type === 'roll_move' || action.type === 'roll_recovery') {
+          partyAudio.playSfx('dice');
+        } else if (
+          action.type === 'play_card' ||
+          action.type === 'shop_buy' ||
+          action.type === 'choose_fortune'
+        ) {
+          partyAudio.playSfx('card');
+        } else if (action.type === 'use_skill' || action.type === 'spin_roulette') {
+          partyAudio.playSfx('skill');
+        }
+        partyRealtime.emitActionIntent(action, actorId);
+        return;
+      }
+
+      executeLocalAction(action, explicitActorId);
+    },
+    [executeLocalAction],
+  );
+
+  // Reconcile disconnected human seats to AI takeover on Host
+  const reconcileRoomSeatsOnHost = useCallback(
+    (room: RealtimeRoom) => {
+      if (screenRef.current !== 'game') return;
+      const mySid = partyRealtime.getSocketId();
+      if (!mySid || room.hostId !== mySid) return;
+
+      setGameState((prev) => {
+        if (!prev || prev.phase === 'game_over') return prev;
+        let changed = false;
+        const takeoverNames: string[] = [];
+        const nextPlayers = prev.players.map((p) => {
+          const seat = room.seats.find((s) => s.seatIndex === p.seatIndex);
+          const seatConnectedHuman = Boolean(
+            seat && !seat.isBot && seat.connected && seat.socketId,
+          );
+          if (!seatConnectedHuman && (!p.isAi || p.connected)) {
+            changed = true;
+            if (!p.isAi) takeoverNames.push(p.name);
+            return { ...p, isAi: true, connected: false };
+          }
+          return p;
+        });
+
+        if (!changed) return prev;
+
+        const nextLog = [...prev.log];
+        for (const name of takeoverNames) {
+          const nextId = nextLog.length > 0 ? nextLog[nextLog.length - 1].id + 1 : 1;
+          nextLog.push({
+            id: nextId,
+            turn: prev.turn,
+            timestamp: Date.now(),
+            tone: 'info',
+            text: {
+              'zh-TW': `🤖 ${name} 已斷線，AI 已自動接管操作！`,
+              en: `🤖 ${name} disconnected — AI took over seamlessly!`,
+              ja: `🤖 ${name} が切断したため、AIが操作を引き継ぎました！`,
+            },
+          });
+          showTransientNotice(
+            fmt(UI_STRINGS[localeRef.current].mpAiTakeover, { name }),
+          );
+        }
+
+        return {
+          ...prev,
+          players: nextPlayers,
+          log: nextLog,
+          actionSeq: prev.actionSeq + 1,
+        };
+      });
+    },
+    [showTransientNotice],
+  );
+
+  // Register Socket.IO Realtime Multiplayer listeners once
+  useEffect(() => {
+    partyRealtime.setListeners({
+      onConnectionChange: (conn, sid) => {
+        setMpConnState(conn);
+        setMpSocketId(sid);
+      },
+      onPingUpdate: (ms) => {
+        setMpPingMs(ms);
+      },
+      onRoomState: (room) => {
+        setOnlineRoom(room);
+        const sid = partyRealtime.getSocketId();
+        if (sid) {
+          const mine = room.seats.find((s) => s.socketId === sid);
+          if (mine) setMySeatIndex(mine.seatIndex);
+        }
+        reconcileRoomSeatsOnHost(room);
+      },
+      onHostChanged: (newHostId) => {
+        const sid = partyRealtime.getSocketId();
+        setOnlineRoom((prev) => {
+          if (!prev) return prev;
+          const updated: RealtimeRoom = { ...prev, hostId: newHostId };
+          if (sid && newHostId === sid && screenRef.current === 'game') {
+            showTransientNotice(UI_STRINGS[localeRef.current].mpBecameHost);
+            window.setTimeout(() => {
+              reconcileRoomSeatsOnHost(updated);
+              if (stateRef.current) {
+                partyRealtime.broadcastStateSync(
+                  stateRef.current,
+                  activeBannerCutInRef.current,
+                );
+              }
+            }, 60);
+          }
+          return updated;
+        });
+      },
+      onGameStarted: ({ room, seed }) => {
+        setOnlineRoom(room);
+        const sid = partyRealtime.getSocketId();
+        if (sid) {
+          const mine = room.seats.find((s) => s.socketId === sid);
+          if (mine) setMySeatIndex(mine.seatIndex);
+        }
+        partyAudio.unlock();
+        partyAudio.playSfx('skill');
+        recordedMatchRef.current = null;
+        lastCutInSeqRef.current = 0;
+        lastBroadcastKeyRef.current = '';
+        setActiveBannerCutIn(null);
+        setPicker(null);
+        setShowMultiplayer(false);
+        setMpError(null);
+        const fresh = buildOnlineMatch(room, seed, localeRef.current);
+        setGameState(fresh);
+        setScreen('game');
+
+        // Host broadcasts initial authoritative snapshot immediately
+        if (sid && room.hostId === sid) {
+          window.setTimeout(() => {
+            partyRealtime.broadcastStateSync(fresh, null);
+          }, 80);
+        } else {
+          // Guest requests a fresh snapshot shortly after start in case Host started first
+          window.setTimeout(() => {
+            partyRealtime.requestStateSync();
+          }, 300);
+        }
+      },
+      onStateSync: (payload) => {
+        if (!isOnlineGuestRef.current) return;
+        setGameState((prev) => {
+          const incoming = payload.state;
+          if (
+            prev &&
+            prev.seed === incoming.seed &&
+            incoming.actionSeq < prev.actionSeq
+          ) {
+            return prev;
+          }
+          if (prev && prev.seed === incoming.seed) {
+            if (
+              incoming.lastDiceRoll &&
+              incoming.lastDiceRoll.seq !== prev.lastDiceRoll?.seq
+            ) {
+              partyAudio.playSfx('dice');
+            } else if (
+              incoming.phase === 'moving' &&
+              incoming.stepsRemaining !== prev.stepsRemaining
+            ) {
+              partyAudio.playSfx('hop');
+            }
+            if (!prev.bossSpawned && incoming.bossSpawned) {
+              partyAudio.playSfx('boss');
+            }
+            if (
+              incoming.activeCombat?.step === 'resolved' &&
+              prev.activeCombat?.step !== 'resolved' &&
+              incoming.activeCombat.koVictimId
+            ) {
+              partyAudio.playSfx('ko');
+            }
+            if (prev.phase !== 'game_over' && incoming.phase === 'game_over') {
+              partyAudio.playSfx('victory');
+            }
+          }
+          return incoming;
+        });
+      },
+      onRemoteAction: (payload, envelope) => {
+        if (!isOnlineHostRef.current) return;
+        const curr = stateRef.current;
+        if (!curr || curr.phase === 'game_over') return;
+
+        let senderPlayer =
+          typeof envelope.seatIndex === 'number'
+            ? curr.players[envelope.seatIndex]
+            : undefined;
+        if (!senderPlayer && payload.actorId) {
+          senderPlayer = curr.players.find((p) => p.id === payload.actorId);
+        }
+        if (!senderPlayer || senderPlayer.isAi) return;
+
+        const expectedActor = getActorPlayerIdForPhase(curr);
+        const isCombatAckParticipant =
+          payload.action.type === 'combat_acknowledge' &&
+          curr.phase === 'combat' &&
+          curr.activeCombat?.step === 'resolved' &&
+          (curr.activeCombat.attackerId === senderPlayer.id ||
+            curr.activeCombat.defenderId === senderPlayer.id);
+
+        if (expectedActor === senderPlayer.id || isCombatAckParticipant) {
+          executeLocalAction(payload.action, senderPlayer.id);
+        }
+      },
+      onRequestSync: () => {
+        if (!isOnlineHostRef.current || !stateRef.current) return;
+        partyRealtime.broadcastStateSync(
+          stateRef.current,
+          activeBannerCutInRef.current,
+        );
+      },
+      onError: (errMsg) => {
+        setMpError(mapRealtimeError(errMsg, localeRef.current));
+      },
+    });
+
+    return () => {
+      partyRealtime.setListeners({});
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, [executeLocalAction, reconcileRoomSeatsOnHost, showTransientNotice]);
+
+  // Authoritative Host throttled state_sync broadcaster
+  useEffect(() => {
+    if (screen !== 'game' || !gameState || !isOnlineHost) return undefined;
+
+    const syncKey = `${gameState.seed}:${gameState.actionSeq}:${gameState.phase}:${gameState.players
+      .map((p) => `${p.isAi ? 1 : 0}${p.connected ? 1 : 0}`)
+      .join('')}:${activeBannerCutIn?.seq ?? 0}`;
+    if (syncKey === lastBroadcastKeyRef.current) return undefined;
+
+    const doBroadcast = () => {
+      if (!stateRef.current || !isOnlineHostRef.current) return;
+      lastBroadcastKeyRef.current = syncKey;
+      lastBroadcastAtRef.current = performance.now();
+      partyRealtime.broadcastStateSync(
+        stateRef.current,
+        activeBannerCutInRef.current,
+      );
+    };
+
+    const elapsed = performance.now() - lastBroadcastAtRef.current;
+    if (elapsed >= 45) {
+      doBroadcast();
+      return undefined;
+    }
+
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      doBroadcast();
+    }, 45 - elapsed);
+
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+    };
+  }, [screen, gameState, isOnlineHost, activeBannerCutIn]);
+
+  // Multiplayer Modal handlers
+  const handleOpenMultiplayer = useCallback(() => {
+    partyAudio.unlock();
+    partyAudio.playSfx('click');
+    setMpError(null);
+    setShowMultiplayer(true);
+    partyRealtime.connect();
+  }, []);
+
+  const handleChangePlayerName = useCallback(
+    (name: string) => {
+      const cleaned = name.slice(0, 16);
+      updateSave((prev) => ({ ...prev, playerName: cleaned }));
+    },
+    [updateSave],
+  );
+
+  const handleMpSelectCharacter = useCallback(
+    (id: CharacterId) => {
+      handleSelectCharacter(id);
+      if (onlineRoomRef.current) {
+        void partyRealtime.selectCharacter(id).then((ack) => {
+          if (ack.ok && ack.room) {
+            setOnlineRoom(ack.room);
+          }
+        });
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [updateSave],
+  );
+
+  const handleMpCreateRoom = useCallback(
+    async (nickname: string) => {
+      setMpBusy(true);
+      setMpError(null);
+      try {
+        const ack = await partyRealtime.createRoom({
+          playerName: nickname,
+          characterId: save.selectedCharacter,
+          isPublic: true,
+          boardId: 'starlight-campus',
+          maxTurns: 10,
+        });
+        if (!ack.ok || !ack.room) {
+          setMpError(mapRealtimeError(ack.error, locale));
+          return;
+        }
+        setOnlineRoom(ack.room);
+        if (typeof ack.seatIndex === 'number') setMySeatIndex(ack.seatIndex);
+        setMpSocketId(partyRealtime.getSocketId());
+      } catch (err) {
+        setMpError(mapRealtimeError(err, locale));
+      } finally {
+        setMpBusy(false);
+      }
+    },
+    [locale, save.selectedCharacter],
+  );
+
+  const handleMpJoinRoom = useCallback(
+    async (code: string, nickname: string) => {
+      const trimmed = code.trim().toUpperCase();
+      if (trimmed.length < 4) {
+        setMpError(UI_STRINGS[locale].mpErrInvalidCode);
+        return;
+      }
+      setMpBusy(true);
+      setMpError(null);
+      try {
+        const ack = await partyRealtime.joinRoom({
+          code: trimmed,
+          playerName: nickname,
+          characterId: save.selectedCharacter,
+        });
+        if (!ack.ok || !ack.room) {
+          setMpError(mapRealtimeError(ack.error, locale));
+          return;
+        }
+        setOnlineRoom(ack.room);
+        if (typeof ack.seatIndex === 'number') setMySeatIndex(ack.seatIndex);
+        setMpSocketId(partyRealtime.getSocketId());
+      } catch (err) {
+        setMpError(mapRealtimeError(err, locale));
+      } finally {
+        setMpBusy(false);
+      }
+    },
+    [locale, save.selectedCharacter],
+  );
+
+  const handleMpQuickMatch = useCallback(
+    async (nickname: string) => {
+      setMpBusy(true);
+      setMpError(null);
+      try {
+        const ack = await partyRealtime.quickMatch({
+          playerName: nickname,
+          characterId: save.selectedCharacter,
+        });
+        if (!ack.ok || !ack.room) {
+          setMpError(mapRealtimeError(ack.error, locale));
+          return;
+        }
+        setOnlineRoom(ack.room);
+        if (typeof ack.seatIndex === 'number') setMySeatIndex(ack.seatIndex);
+        setMpSocketId(partyRealtime.getSocketId());
+      } catch (err) {
+        setMpError(mapRealtimeError(err, locale));
+      } finally {
+        setMpBusy(false);
+      }
+    },
+    [locale, save.selectedCharacter],
+  );
+
+  const handleMpToggleReady = useCallback(
+    async (nextReady: boolean) => {
+      setMpBusy(true);
+      try {
+        const ack = await partyRealtime.setReady(nextReady);
+        if (ack.ok && ack.room) {
+          setOnlineRoom(ack.room);
+        } else if (!ack.ok) {
+          setMpError(mapRealtimeError(ack.error, locale));
+        }
+      } catch (err) {
+        setMpError(mapRealtimeError(err, locale));
+      } finally {
+        setMpBusy(false);
+      }
+    },
+    [locale],
+  );
+
+  const handleMpStartMatch = useCallback(async () => {
+    setMpBusy(true);
+    setMpError(null);
+    try {
+      const seed = Date.now() & 0x7fffffff;
+      const ack = await partyRealtime.startGame(seed);
+      if (!ack.ok) {
+        setMpError(mapRealtimeError(ack.error, locale));
+      }
+    } catch (err) {
+      setMpError(mapRealtimeError(err, locale));
+    } finally {
+      setMpBusy(false);
+    }
+  }, [locale]);
+
+  const handleMpLeaveRoom = useCallback(() => {
+    void partyRealtime.leaveRoom();
+    setOnlineRoom(null);
+    setMySeatIndex(null);
+    setMpError(null);
+  }, []);
+
   // Record career stats once when match reaches game_over
   useEffect(() => {
     if (!gameState || gameState.phase !== 'game_over') return;
     if (recordedMatchRef.current === gameState.seed) return;
     recordedMatchRef.current = gameState.seed;
-    const human = gameState.players.find((p) => p.id === HUMAN_PLAYER_ID);
+    const human = gameState.players.find((p) => p.id === myPlayerId);
     if (!human) return;
     setSave((prev) =>
       recordMatchResult(prev, {
@@ -321,11 +898,17 @@ export const App: React.FC = () => {
         bossHits: human.stats.bossHits,
       }),
     );
-  }, [gameState]);
+  }, [gameState, myPlayerId]);
 
   // Step-by-step movement animation loop AND AI automatic turn execution loop
+  // (Runs in Solo mode AND on Authoritative Online Host; Guests render synced state!)
   useEffect(() => {
-    if (screen !== 'game' || !gameState || gameState.phase === 'game_over') {
+    if (
+      screen !== 'game' ||
+      !gameState ||
+      gameState.phase === 'game_over' ||
+      isOnlineGuest
+    ) {
       return undefined;
     }
 
@@ -335,7 +918,7 @@ export const App: React.FC = () => {
       const timer = window.setTimeout(() => {
         const activeId = gameState.players[gameState.activePlayerIndex]?.id;
         if (activeId) {
-          dispatchGameAction({ type: 'step_move' }, activeId);
+          executeLocalAction({ type: 'step_move' }, activeId);
         }
       }, stepDelay);
       return () => window.clearTimeout(timer);
@@ -348,12 +931,20 @@ export const App: React.FC = () => {
     const actor = gameState.players.find((p) => p.id === actorId);
     const isAiActor = Boolean(actor?.isAi);
 
-    // Also auto-advance AI-vs-AI combat resolved screens smoothly
+    // Also auto-advance AI-vs-AI / AI-vs-Mob combat resolved screens smoothly
+    const atkPlayer = gameState.activeCombat?.attackerIsMob
+      ? undefined
+      : gameState.players.find((p) => p.id === gameState.activeCombat?.attackerId);
+    const defPlayer = gameState.activeCombat?.defenderIsMob
+      ? undefined
+      : gameState.players.find((p) => p.id === gameState.activeCombat?.defenderId);
+    const hasHumanInCombat = Boolean(
+      (atkPlayer && !atkPlayer.isAi) || (defPlayer && !defPlayer.isAi),
+    );
     const isAiOnlyCombatResolved =
       gameState.phase === 'combat' &&
       gameState.activeCombat?.step === 'resolved' &&
-      gameState.activeCombat.attackerId !== HUMAN_PLAYER_ID &&
-      gameState.activeCombat.defenderId !== HUMAN_PLAYER_ID;
+      !hasHumanInCombat;
 
     if (isAiActor || isAiOnlyCombatResolved) {
       let delay = speed === 2 ? 250 : 520;
@@ -375,17 +966,17 @@ export const App: React.FC = () => {
 
       const timer = window.setTimeout(() => {
         if (isAiOnlyCombatResolved) {
-          dispatchGameAction({ type: 'combat_acknowledge' }, actorId);
+          executeLocalAction({ type: 'combat_acknowledge' }, actorId);
         } else {
           const aiAct = computeAiAction(gameState, actorId);
-          dispatchGameAction(aiAct, actorId);
+          executeLocalAction(aiAct, actorId);
         }
       }, delay);
       return () => window.clearTimeout(timer);
     }
 
     return undefined;
-  }, [screen, gameState, speed, dispatchGameAction]);
+  }, [screen, gameState, speed, isOnlineGuest, executeLocalAction]);
 
   // Clear inline card/skill picker whenever phase leaves turn_start
   useEffect(() => {
@@ -633,7 +1224,7 @@ export const App: React.FC = () => {
 
   const handleTriggerHumanSkill = () => {
     if (!gameState) return;
-    const human = gameState.players.find((p) => p.id === HUMAN_PLAYER_ID);
+    const human = gameState.players.find((p) => p.id === myPlayerId);
     if (!human) return;
     partyAudio.unlock();
 
@@ -656,8 +1247,14 @@ export const App: React.FC = () => {
 
   const handleBackToLobby = () => {
     partyAudio.playSfx('click');
+    if (onlineRoomRef.current) {
+      void partyRealtime.leaveRoom();
+      setOnlineRoom(null);
+      setMySeatIndex(null);
+    }
     setPicker(null);
     setActiveBannerCutIn(null);
+    setMpNotice(null);
     setGameState(null);
     setScreen('lobby');
   };
@@ -674,6 +1271,7 @@ export const App: React.FC = () => {
           onChangeLocale={handleChangeLocale}
           onSelectCharacter={handleSelectCharacter}
           onStartSolo={startSoloMatch}
+          onOpenMultiplayer={handleOpenMultiplayer}
           onOpenRules={() => {
             partyAudio.unlock();
             partyAudio.playSfx('click');
@@ -686,6 +1284,31 @@ export const App: React.FC = () => {
           }}
           onToggleMute={handleToggleMute}
         />
+        {showMultiplayer && (
+          <MultiplayerModal
+            locale={locale}
+            selectedCharacter={save.selectedCharacter}
+            playerName={save.playerName ?? ''}
+            connState={mpConnState}
+            pingMs={mpPingMs}
+            socketId={mpSocketId}
+            room={onlineRoom}
+            mySeatIndex={mySeatIndex}
+            busy={mpBusy}
+            errorText={mpError}
+            onChangePlayerName={handleChangePlayerName}
+            onSelectCharacter={handleMpSelectCharacter}
+            onCreateRoom={handleMpCreateRoom}
+            onJoinRoom={handleMpJoinRoom}
+            onQuickMatch={handleMpQuickMatch}
+            onToggleReady={handleMpToggleReady}
+            onStartMatch={handleMpStartMatch}
+            onLeaveRoom={handleMpLeaveRoom}
+            onFallbackSolo={startSoloMatch}
+            onClearError={() => setMpError(null)}
+            onClose={() => setShowMultiplayer(false)}
+          />
+        )}
         {showRules && (
           <RulesModal locale={locale} onClose={() => setShowRules(false)} />
         )}
@@ -705,10 +1328,10 @@ export const App: React.FC = () => {
   }
 
   const humanPlayer =
-    gameState.players.find((p) => p.id === HUMAN_PLAYER_ID) ?? gameState.players[0];
+    gameState.players.find((p) => p.id === myPlayerId) ?? gameState.players[0];
   const activePlayer = gameState.players[gameState.activePlayerIndex] ?? humanPlayer;
   const actorId = getActorPlayerIdForPhase(gameState);
-  const isHumanTurn = actorId === HUMAN_PLAYER_ID;
+  const isHumanTurn = actorId === myPlayerId;
 
   const bossMob = gameState.mobs.find((m) => m.isBoss);
   const bossTarget = bossMob?.targetPlayerId
@@ -721,12 +1344,24 @@ export const App: React.FC = () => {
   const statusTickerText = gameState.statusBanner
     ? pickText(gameState.statusBanner, locale)
     : fmt(t.aiThinking, {
-        name: pickText(getCharacterDef(activePlayer.characterId).name, locale),
+        name:
+          isOnline && !activePlayer.isAi && activePlayer.name
+            ? activePlayer.name
+            : pickText(getCharacterDef(activePlayer.characterId).name, locale),
       });
 
   const isHumanDuelPrompt =
     gameState.phase === 'prompt_duel' &&
-    gameState.pendingDuel?.attackerId === HUMAN_PLAYER_ID;
+    gameState.pendingDuel?.attackerId === myPlayerId;
+
+  const onlinePingDot =
+    mpConnState !== 'connected'
+      ? mpConnState === 'reconnecting' || mpConnState === 'connecting'
+        ? '🟡'
+        : '🔴'
+      : mpPingMs !== null && mpPingMs > 380
+        ? '🟡'
+        : '🟢';
 
   return (
     <div className="game-shell-3d" data-testid="game-screen">
@@ -735,13 +1370,13 @@ export const App: React.FC = () => {
         <GameBoard3D
           state={gameState}
           locale={locale}
-          humanPlayerId={HUMAN_PLAYER_ID}
+          humanPlayerId={myPlayerId}
           quality={graphicsQuality}
           speed={speed}
           recenterSeq={recenterSeq}
           v2ArtRevision={v2ArtRevision}
           onChooseBranch={(nextTileId) =>
-            dispatchGameAction({ type: 'choose_branch', nextTileId }, HUMAN_PLAYER_ID)
+            dispatchGameAction({ type: 'choose_branch', nextTileId }, myPlayerId)
           }
           onRegisterCameraApi={(api) => {
             cameraApiRef.current = api;
@@ -751,7 +1386,7 @@ export const App: React.FC = () => {
 
       {/* FLOATING POP-COMIC TOP HUD BAR (Exact Screenshot 1!) */}
       <header className="pop-top-hud">
-        {/* Top-Left: Bold Outlined White "03 Round" Pill + "? Winning Condition" Pill */}
+        {/* Top-Left: Bold Outlined White "03 Round" Pill + "? Winning Condition" Pill + Live Online Room Badge */}
         <div className="pop-top-left">
           <div className="pop-round-pill" data-testid="turn-counter">
             <span className="pop-round-num">{roundPadded}</span>
@@ -772,6 +1407,23 @@ export const App: React.FC = () => {
             <span className="pop-q-badge">?</span>
             <span className="mobile-hide-label">{t.winningConditionBtn}</span>
           </button>
+
+          {isOnline && onlineRoom && (
+            <div
+              className={`pop-online-badge ${isOnlineHost ? 'host' : 'guest'}`}
+              data-testid="online-hud-badge"
+              title={`${fmt(t.mpOnlineBadge, { code: onlineRoom.code })} · ${isOnlineHost ? t.mpHostBadge : t.mpGuestBadge}`}
+            >
+              <span>{onlinePingDot}</span>
+              <span className="pop-online-code">{onlineRoom.code}</span>
+              {mpPingMs !== null && (
+                <span className="pop-online-ping">{mpPingMs}ms</span>
+              )}
+              <span className="pop-online-role mobile-hide-label">
+                {isOnlineHost ? `👑 ${t.mpHostBadge}` : t.mpGuestBadge}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Top-Center: Translucent Dark Action Ticker OR Crimson Boss Jensen Hunt Alert */}
@@ -866,11 +1518,19 @@ export const App: React.FC = () => {
         </div>
       </header>
 
+      {/* TRANSIENT MULTIPLAYER NOTICE TOAST (Host Migration / AI Takeover) */}
+      {mpNotice && (
+        <div className="mp-hud-notice" role="status" data-testid="mp-hud-notice">
+          {mpNotice}
+        </div>
+      )}
+
       {/* LEFT VERTICAL 4-PLAYER STACK + BOTTOM-LEFT PROTAGONIST BUST */}
       <PlayerHud
         players={gameState.players}
         activePlayerIndex={gameState.activePlayerIndex}
-        humanPlayerId={HUMAN_PLAYER_ID}
+        humanPlayerId={myPlayerId}
+        isOnline={isOnline}
         locale={locale}
         v2ArtRevision={v2ArtRevision}
       />
@@ -906,7 +1566,7 @@ export const App: React.FC = () => {
         v2ArtRevision={v2ArtRevision}
         picker={picker}
         onSetPicker={setPicker}
-        onDispatch={(act) => dispatchGameAction(act, HUMAN_PLAYER_ID)}
+        onDispatch={(act) => dispatchGameAction(act, myPlayerId)}
       />
 
       {/* BOTTOM-RIGHT HOT-PINK SKILL + PLAY CARD 0/1 + GIANT CIRCULAR MOVE BUTTON */}
@@ -915,16 +1575,16 @@ export const App: React.FC = () => {
         humanPlayer={humanPlayer}
         isHumanTurn={isHumanTurn}
         locale={locale}
-        onRollMove={() => dispatchGameAction({ type: 'roll_move' }, HUMAN_PLAYER_ID)}
+        onRollMove={() => dispatchGameAction({ type: 'roll_move' }, myPlayerId)}
         onRollRecovery={() =>
-          dispatchGameAction({ type: 'roll_recovery' }, HUMAN_PLAYER_ID)
+          dispatchGameAction({ type: 'roll_recovery' }, myPlayerId)
         }
         onTriggerSkill={handleTriggerHumanSkill}
       />
 
       {/* LEVEL-UP INTERACTIVE POP PROMPT */}
       {gameState.phase === 'prompt_levelup' &&
-        gameState.pendingLevelUp?.playerId === HUMAN_PLAYER_ID && (
+        gameState.pendingLevelUp?.playerId === myPlayerId && (
           <div className="prompt-toast-backdrop" data-testid="levelup-prompt">
             <div className="prompt-banner pop-comic-modal">
               <div style={{ fontSize: 44 }}>⭐</div>
@@ -944,7 +1604,7 @@ export const App: React.FC = () => {
                   onClick={() =>
                     dispatchGameAction(
                       { type: 'respond_levelup', accept: true },
-                      HUMAN_PLAYER_ID,
+                      myPlayerId,
                     )
                   }
                   data-testid="levelup-accept-btn"
@@ -957,7 +1617,7 @@ export const App: React.FC = () => {
                   onClick={() =>
                     dispatchGameAction(
                       { type: 'respond_levelup', accept: false },
-                      HUMAN_PLAYER_ID,
+                      myPlayerId,
                     )
                   }
                   data-testid="levelup-skip-btn"
@@ -986,12 +1646,12 @@ export const App: React.FC = () => {
                   onAccept: () =>
                     dispatchGameAction(
                       { type: 'respond_duel', accept: true },
-                      HUMAN_PLAYER_ID,
+                      myPlayerId,
                     ),
                   onSkip: () =>
                     dispatchGameAction(
                       { type: 'respond_duel', accept: false },
-                      HUMAN_PLAYER_ID,
+                      myPlayerId,
                     ),
                 }
               : null
@@ -1009,12 +1669,12 @@ export const App: React.FC = () => {
       {gameState.phase === 'roulette' && (
         <RouletteModal
           state={gameState}
-          humanPlayerId={HUMAN_PLAYER_ID}
+          humanPlayerId={myPlayerId}
           locale={locale}
           speed={speed}
-          onSpin={() => dispatchGameAction({ type: 'spin_roulette' }, HUMAN_PLAYER_ID)}
+          onSpin={() => dispatchGameAction({ type: 'spin_roulette' }, myPlayerId)}
           onAcknowledge={() =>
-            dispatchGameAction({ type: 'acknowledge_roulette' }, HUMAN_PLAYER_ID)
+            dispatchGameAction({ type: 'acknowledge_roulette' }, myPlayerId)
           }
         />
       )}
@@ -1023,18 +1683,18 @@ export const App: React.FC = () => {
       {(gameState.phase === 'fortune' || gameState.phase === 'gift_box') && (
         <FortuneGiftModal
           state={gameState}
-          humanPlayerId={HUMAN_PLAYER_ID}
+          humanPlayerId={myPlayerId}
           locale={locale}
           speed={speed}
           v2ArtRevision={v2ArtRevision}
           onChooseFortune={(optionIndex) =>
-            dispatchGameAction({ type: 'choose_fortune', optionIndex }, HUMAN_PLAYER_ID)
+            dispatchGameAction({ type: 'choose_fortune', optionIndex }, myPlayerId)
           }
           onAcknowledgeFortune={() =>
-            dispatchGameAction({ type: 'acknowledge_fortune' }, HUMAN_PLAYER_ID)
+            dispatchGameAction({ type: 'acknowledge_fortune' }, myPlayerId)
           }
           onAcknowledgeGift={() =>
-            dispatchGameAction({ type: 'acknowledge_gift' }, HUMAN_PLAYER_ID)
+            dispatchGameAction({ type: 'acknowledge_gift' }, myPlayerId)
           }
         />
       )}
@@ -1043,13 +1703,13 @@ export const App: React.FC = () => {
       {gameState.phase === 'choose_shop' && (
         <ShopModal
           state={gameState}
-          humanPlayerId={HUMAN_PLAYER_ID}
+          humanPlayerId={myPlayerId}
           locale={locale}
           onBuy={(cardId) =>
-            dispatchGameAction({ type: 'shop_buy', cardId }, HUMAN_PLAYER_ID)
+            dispatchGameAction({ type: 'shop_buy', cardId }, myPlayerId)
           }
           onClose={() =>
-            dispatchGameAction({ type: 'shop_close' }, HUMAN_PLAYER_ID)
+            dispatchGameAction({ type: 'shop_close' }, myPlayerId)
           }
         />
       )}
@@ -1058,9 +1718,12 @@ export const App: React.FC = () => {
       {gameState.phase === 'combat' && gameState.activeCombat && (
         <CombatModal
           state={gameState}
-          humanPlayerId={HUMAN_PLAYER_ID}
+          humanPlayerId={myPlayerId}
+          isOnline={isOnline}
           locale={locale}
-          onDispatch={(act) => dispatchGameAction(act)}
+          onDispatch={(act) =>
+            dispatchGameAction(act, isOnline ? myPlayerId : undefined)
+          }
         />
       )}
 
@@ -1069,7 +1732,9 @@ export const App: React.FC = () => {
         <VictoryModal
           state={gameState}
           locale={locale}
-          onPlayAgain={startSoloMatch}
+          humanPlayerId={myPlayerId}
+          canPlayAgain={!isOnline || isOnlineHost}
+          onPlayAgain={isOnline ? handleMpStartMatch : startSoloMatch}
           onReturnLobby={handleBackToLobby}
         />
       )}

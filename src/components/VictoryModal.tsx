@@ -7,6 +7,8 @@ import { getHudPortraitUrl } from '../systems/artAssets';
 interface VictoryModalProps {
   state: GameState;
   locale: Locale;
+  humanPlayerId?: string;
+  canPlayAgain?: boolean;
   onPlayAgain: () => void;
   onReturnLobby: () => void;
 }
@@ -14,6 +16,8 @@ interface VictoryModalProps {
 export const VictoryModal: React.FC<VictoryModalProps> = ({
   state,
   locale,
+  humanPlayerId,
+  canPlayAgain = true,
   onPlayAgain,
   onReturnLobby,
 }) => {
@@ -88,7 +92,8 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
                 <tr key={p.id}>
                   <td style={{ fontSize: 16 }}>{medals[idx] ?? idx + 1}</td>
                   <td style={{ fontWeight: 900, color: def.accentColor }}>
-                    {pickText(def.name, locale)} {!p.isAi ? `(${t.youBadge})` : ''}
+                    {!p.isAi && p.name ? p.name : pickText(def.name, locale)}{' '}
+                    {humanPlayerId ? (p.id === humanPlayerId ? `(${t.youBadge})` : '') : !p.isAi ? `(${t.youBadge})` : ''}
                   </td>
                   <td style={{ color: '#fde047', fontWeight: 800 }}>
                     {'★'.repeat(p.level)}{'☆'.repeat(Math.max(0, 3 - p.level))}
@@ -134,14 +139,16 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           >
             🏠 {t.returnLobbyBtn}
           </button>
-          <button
-            type="button"
-            className="pp-btn pp-btn-gold"
-            onClick={onPlayAgain}
-            data-testid="victory-again-btn"
-          >
-            🎲 {t.playAgainBtn}
-          </button>
+          {canPlayAgain && (
+            <button
+              type="button"
+              className="pp-btn pp-btn-gold"
+              onClick={onPlayAgain}
+              data-testid="victory-again-btn"
+            >
+              🎲 {t.playAgainBtn}
+            </button>
+          )}
         </div>
       </div>
     </div>

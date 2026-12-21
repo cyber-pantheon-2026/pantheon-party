@@ -24,6 +24,7 @@ interface LobbyScreenProps {
   onChangeLocale: (locale: Locale) => void;
   onSelectCharacter: (id: CharacterId) => void;
   onStartSolo: () => void;
+  onOpenMultiplayer: () => void;
   onOpenRules: () => void;
   onOpenCloudSave: () => void;
   onToggleMute: () => void;
@@ -48,6 +49,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onChangeLocale,
   onSelectCharacter,
   onStartSolo,
+  onOpenMultiplayer,
   onOpenRules,
   onOpenCloudSave,
   onToggleMute,
@@ -340,7 +342,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               </div>
             </section>
 
-            {/* Primary Solo CTA + Disabled Multiplayer [SOON] */}
+            {/* Primary Solo CTA + Live Online Multiplayer CTA */}
             <section className="cta-panel">
               <button
                 type="button"
@@ -355,17 +357,14 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               <div className="cta-multi-wrap">
                 <button
                   type="button"
-                  className="pp-btn pp-btn-disabled-soon cta-multi-btn"
-                  disabled
+                  className="pp-btn pp-btn-cyan cta-multi-btn"
+                  onClick={onOpenMultiplayer}
                   title={t.multiplayerTooltip}
-                  data-testid="multiplayer-soon-btn"
+                  data-testid="multiplayer-btn"
                 >
                   <span>🌐 {t.multiplayerBtn}</span>
-                  <span className="pp-soon-badge">{t.soonBadge}</span>
+                  <span className="cta-multi-sub">{t.multiplayerSub}</span>
                 </button>
-                <div className="cta-multi-note">
-                  ℹ️ {t.multiplayerTooltip}
-                </div>
               </div>
             </section>
           </div>

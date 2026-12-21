@@ -26,8 +26,53 @@ export interface UiStrings {
   soloStartCta: string;
   soloStartSub: string;
   multiplayerBtn: string;
+  multiplayerSub: string;
   soonBadge: string;
   multiplayerTooltip: string;
+  // Multiplayer Room & Online HUD
+  mpTitle: string;
+  mpSubtitle: string;
+  mpNicknameLabel: string;
+  mpNicknamePlaceholder: string;
+  mpCreateRoom: string;
+  mpCreateRoomSub: string;
+  mpQuickMatch: string;
+  mpQuickMatchSub: string;
+  mpJoinRoom: string;
+  mpRoomCodePlaceholder: string;
+  mpJoinBtn: string;
+  mpRoomCodeLabel: string;
+  mpCopyCode: string;
+  mpCopied: string;
+  mpSeatLabel: string;
+  mpHostBadge: string;
+  mpGuestBadge: string;
+  mpReadyBadge: string;
+  mpWaitingBadge: string;
+  mpAiAutoFill: string;
+  mpAiAutoFillDesc: string;
+  mpSwitchCharLabel: string;
+  mpToggleReady: string;
+  mpCancelReady: string;
+  mpStartMatch: string;
+  mpStartMatchHint: string;
+  mpWaitingHost: string;
+  mpLeaveRoom: string;
+  mpConnecting: string;
+  mpConnected: string;
+  mpDisconnected: string;
+  mpReconnecting: string;
+  mpFallbackSolo: string;
+  mpErrConnect: string;
+  mpErrRoomNotFound: string;
+  mpErrRoomFull: string;
+  mpErrInvalidCode: string;
+  mpErrGeneric: string;
+  mpBecameHost: string;
+  mpAiTakeover: string;
+  mpOnlineBadge: string;
+  mpClose: string;
+  mpHumansCount: string;
   selectCharacter: string;
   aiRivalsTitle: string;
   aiRivalsSub: string;
@@ -212,8 +257,52 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     soloStartCta: '單人開局（1P + 3 AI 滿房開戰）',
     soloStartSub: '立即進入 56 格 3D 星光廣場棋盤・搶先升上 Lv.3 奪冠！',
     multiplayerBtn: '多人連線',
+    multiplayerSub: '1～4 人即時對戰・空位自動 AI 補滿',
     soonBadge: 'SOON',
-    multiplayerTooltip: 'Cloudflare Workers + Durable Objects 4人即時連線房架構已預先接好，敬請期待正式開服！',
+    multiplayerTooltip: '1～4 人即時連線對戰，空席自動補滿 AI 對手！',
+    mpTitle: '多人連線房間',
+    mpSubtitle: '支援 1～4 位玩家即時同步，空席由 AI 自動補滿',
+    mpNicknameLabel: '玩家暱稱',
+    mpNicknamePlaceholder: '輸入你的暱稱',
+    mpCreateRoom: '建立房間',
+    mpCreateRoomSub: '開啟公開房並取得 5 碼房號',
+    mpQuickMatch: '快速配對',
+    mpQuickMatchSub: '自動加入空位或建立新房',
+    mpJoinRoom: '輸入房號加入',
+    mpRoomCodePlaceholder: '5 碼房號',
+    mpJoinBtn: '加入',
+    mpRoomCodeLabel: '房間代碼',
+    mpCopyCode: '複製房號',
+    mpCopied: '已複製！',
+    mpSeatLabel: '席位 P{n}',
+    mpHostBadge: '房主',
+    mpGuestBadge: '房客',
+    mpReadyBadge: '已準備',
+    mpWaitingBadge: '未準備',
+    mpAiAutoFill: 'AI 自動補位',
+    mpAiAutoFillDesc: '開局時由 AI 角色自動補滿',
+    mpSwitchCharLabel: '切換出戰角色',
+    mpToggleReady: '準備就緒',
+    mpCancelReady: '取消準備',
+    mpStartMatch: '開始對局',
+    mpStartMatchHint: '1～4 位玩家皆可開局，空位自動由 AI 補滿',
+    mpWaitingHost: '等待房主開始對局…',
+    mpLeaveRoom: '離開房間',
+    mpConnecting: '連線中…',
+    mpConnected: '已連線',
+    mpDisconnected: '未連線',
+    mpReconnecting: '重新連線中…',
+    mpFallbackSolo: '改玩單人對戰',
+    mpErrConnect: '無法連線至即時對戰伺服器，請稍後再試或改玩單人模式。',
+    mpErrRoomNotFound: '找不到此房間代碼，請確認房號是否正確。',
+    mpErrRoomFull: '此房間已滿，請嘗試快速配對或建立新房。',
+    mpErrInvalidCode: '請輸入完整的 5 碼房間代碼。',
+    mpErrGeneric: '連線發生異常，請重試。',
+    mpBecameHost: '原房主已離線，你已接管成為新房主！',
+    mpAiTakeover: '{name} 已斷線，AI 已自動接管操作！',
+    mpOnlineBadge: '房號 {code}',
+    mpClose: '關閉',
+    mpHumansCount: '{n} / 4 位玩家',
     selectCharacter: '選擇你的出戰角色',
     aiRivalsTitle: '本場 3 位 AI 對手',
     aiRivalsSub: '自動補滿 4 人席位',
@@ -398,8 +487,52 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     soloStartCta: 'Solo Match (1P + 3 AI Full Table)',
     soloStartSub: 'Dive into the 56-tile 3D Starlight Plaza — first to Lv.3 wins!',
     multiplayerBtn: 'Multiplayer',
+    multiplayerSub: '1–4 Players Live · Empty Seats Auto-Fill AI',
     soonBadge: 'SOON',
-    multiplayerTooltip: 'Cloudflare Workers + Durable Objects 4-player online room engine is pre-wired and launching soon!',
+    multiplayerTooltip: 'Play live with 1–4 humans; empty seats automatically fill with AI rivals!',
+    mpTitle: 'Online Multiplayer Room',
+    mpSubtitle: 'Real-time 1–4 player sync with automatic AI seat fill',
+    mpNicknameLabel: 'Player Nickname',
+    mpNicknamePlaceholder: 'Enter your nickname',
+    mpCreateRoom: 'Create Room',
+    mpCreateRoomSub: 'Open a public room with a 5-char code',
+    mpQuickMatch: 'Quick Match',
+    mpQuickMatchSub: 'Join an open room or host a new one',
+    mpJoinRoom: 'Join by Room Code',
+    mpRoomCodePlaceholder: '5-CHAR CODE',
+    mpJoinBtn: 'Join',
+    mpRoomCodeLabel: 'Room Code',
+    mpCopyCode: 'Copy Code',
+    mpCopied: 'Copied!',
+    mpSeatLabel: 'Seat P{n}',
+    mpHostBadge: 'Host',
+    mpGuestBadge: 'Guest',
+    mpReadyBadge: 'Ready',
+    mpWaitingBadge: 'Not Ready',
+    mpAiAutoFill: 'AI Auto-Fill',
+    mpAiAutoFillDesc: 'Fills automatically with an AI rival on start',
+    mpSwitchCharLabel: 'Switch Champion',
+    mpToggleReady: 'Ready Up',
+    mpCancelReady: 'Cancel Ready',
+    mpStartMatch: 'Start Match',
+    mpStartMatchHint: 'Start anytime with 1–4 humans; empty seats fill with AI',
+    mpWaitingHost: 'Waiting for Host to start…',
+    mpLeaveRoom: 'Leave Room',
+    mpConnecting: 'Connecting…',
+    mpConnected: 'Connected',
+    mpDisconnected: 'Offline',
+    mpReconnecting: 'Reconnecting…',
+    mpFallbackSolo: 'Return to Solo + AI',
+    mpErrConnect: 'Could not reach the multiplayer server. Retry or play Solo + AI.',
+    mpErrRoomNotFound: 'Room code not found. Double-check the 5-character code.',
+    mpErrRoomFull: 'This room is already full. Try Quick Match or Create Room.',
+    mpErrInvalidCode: 'Please enter a valid 5-character room code.',
+    mpErrGeneric: 'Connection error occurred. Please try again.',
+    mpBecameHost: 'Previous Host left — you are now the Room Host!',
+    mpAiTakeover: '{name} disconnected — AI took over seamlessly!',
+    mpOnlineBadge: 'Room {code}',
+    mpClose: 'Close',
+    mpHumansCount: '{n} / 4 Players',
     selectCharacter: 'Choose Your Champion',
     aiRivalsTitle: '3 AI Rivals Joining Table',
     aiRivalsSub: '4-player full table',
@@ -584,8 +717,52 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     soloStartCta: 'ソロ対局（1P + 3 AI 満席スタート）',
     soloStartSub: '56マスの3Dスターライト広場へ・先に Lv.3 到達で優勝！',
     multiplayerBtn: 'マルチ対戦',
+    multiplayerSub: '1〜4人リアルタイム対戦・空席はAI自動補充',
     soonBadge: 'SOON',
-    multiplayerTooltip: 'Cloudflare Workers + Durable Objects による4人オンライン対戦は近日公開予定です！',
+    multiplayerTooltip: '1〜4人でリアルタイム対戦！空席はAIが自動で補充します。',
+    mpTitle: 'オンライン対戦ルーム',
+    mpSubtitle: '1〜4人でリアルタイム同期・空席はAIが自動補充',
+    mpNicknameLabel: 'プレイヤー名',
+    mpNicknamePlaceholder: 'ニックネームを入力',
+    mpCreateRoom: 'ルーム作成',
+    mpCreateRoomSub: '5桁のルームコードを発行して公開',
+    mpQuickMatch: 'クイックマッチ',
+    mpQuickMatchSub: '空きルームに参加または新規作成',
+    mpJoinRoom: 'ルームコードで参加',
+    mpRoomCodePlaceholder: '5桁コード',
+    mpJoinBtn: '参加',
+    mpRoomCodeLabel: 'ルームコード',
+    mpCopyCode: 'コピー',
+    mpCopied: 'コピー済み！',
+    mpSeatLabel: '席 P{n}',
+    mpHostBadge: 'ホスト',
+    mpGuestBadge: 'ゲスト',
+    mpReadyBadge: '準備完了',
+    mpWaitingBadge: '準備中',
+    mpAiAutoFill: 'AI自動補充',
+    mpAiAutoFillDesc: '開始時にAIライバルが自動で着席',
+    mpSwitchCharLabel: 'キャラクター切替',
+    mpToggleReady: '準備完了にする',
+    mpCancelReady: '準備を解除',
+    mpStartMatch: '対局開始',
+    mpStartMatchHint: '1〜4人いつでも開始可能・空席はAIが自動補充',
+    mpWaitingHost: 'ホストの開始を待っています…',
+    mpLeaveRoom: '退室する',
+    mpConnecting: '接続中…',
+    mpConnected: '接続済み',
+    mpDisconnected: '未接続',
+    mpReconnecting: '再接続中…',
+    mpFallbackSolo: 'ソロ対戦へ戻る',
+    mpErrConnect: '対戦サーバーに接続できませんでした。再試行するかソロ対戦をご利用ください。',
+    mpErrRoomNotFound: 'ルームが見つかりません。5桁のコードをご確認ください。',
+    mpErrRoomFull: 'このルームは満席です。クイックマッチか新規作成をお試しください。',
+    mpErrInvalidCode: '5桁のルームコードを入力してください。',
+    mpErrGeneric: '通信エラーが発生しました。もう一度お試しください。',
+    mpBecameHost: '前のホストが離脱したため、あなたがホストになりました！',
+    mpAiTakeover: '{name} が切断したため、AIが操作を引き継ぎました！',
+    mpOnlineBadge: 'ルーム {code}',
+    mpClose: '閉じる',
+    mpHumansCount: '{n} / 4 人',
     selectCharacter: '出撃キャラを選択',
     aiRivalsTitle: '今回の AI ライバル 3名',
     aiRivalsSub: '4人満席テーブル',

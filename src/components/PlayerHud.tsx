@@ -10,6 +10,7 @@ interface PlayerHudProps {
   humanPlayerId: string;
   locale: Locale;
   v2ArtRevision: number;
+  isOnline?: boolean;
 }
 
 const RANK_LABELS = ['1st', '2nd', '3rd', '4th'];
@@ -36,9 +37,10 @@ const PlayerStackRow: React.FC<{
   rankIndex: number;
   isActive: boolean;
   isHuman: boolean;
+  isOnline?: boolean;
   locale: Locale;
   v2ArtRevision: number;
-}> = ({ player, rankIndex, isActive, isHuman, locale, v2ArtRevision }) => {
+}> = ({ player, rankIndex, isActive, isHuman, isOnline, locale, v2ArtRevision }) => {
   const t = UI_STRINGS[locale];
   const def = getCharacterDef(player.characterId);
   const prevCoinsRef = useRef(player.coins);
@@ -115,8 +117,13 @@ const PlayerStackRow: React.FC<{
             className="pop-name-text"
             style={{ color: isHuman ? '#ffeaa7' : def.accentColor }}
           >
-            {pickText(def.name, locale)}
+            {isOnline && !player.isAi && player.name
+              ? player.name
+              : pickText(def.name, locale)}
           </span>
+          {isOnline && player.isAi && (
+            <span className="pop-ai-chip">{t.aiBadge}</span>
+          )}
           {player.shield > 0 && (
             <span className="pop-shield-chip" title={t.shieldLabel}>
               🛡️{player.shield}
@@ -184,6 +191,7 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
   humanPlayerId,
   locale,
   v2ArtRevision,
+  isOnline = false,
 }) => {
   const human = players.find((p) => p.id === humanPlayerId) ?? players[0];
   const humanDef = getCharacterDef(human.characterId);
@@ -239,6 +247,7 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
             rankIndex={rankByPlayerId.get(p.id) ?? idx}
             isActive={idx === activePlayerIndex}
             isHuman={p.id === humanPlayerId}
+            isOnline={isOnline}
             locale={locale}
             v2ArtRevision={v2ArtRevision}
           />

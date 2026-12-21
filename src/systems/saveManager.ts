@@ -8,6 +8,7 @@ export interface PartySaveData {
   muted: boolean;
   speed: 1 | 2;
   selectedCharacter: CharacterId;
+  playerName?: string;
   career: {
     matchesPlayed: number;
     wins: number;
@@ -56,6 +57,10 @@ function sanitizeSave(raw: unknown): PartySaveData {
   const updatedAt = typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt)
     ? obj.updatedAt
     : Date.now();
+  const playerName =
+    typeof obj.playerName === 'string' && obj.playerName.trim().length > 0
+      ? obj.playerName.trim().slice(0, 16)
+      : undefined;
 
   const rawCareer = (obj.career && typeof obj.career === 'object')
     ? (obj.career as Record<string, unknown>)
@@ -76,6 +81,7 @@ function sanitizeSave(raw: unknown): PartySaveData {
     muted,
     speed,
     selectedCharacter,
+    ...(playerName ? { playerName } : {}),
     career: {
       matchesPlayed: Math.max(0, Math.floor(Number(rawCareer.matchesPlayed ?? 0) || 0)),
       wins: Math.max(0, Math.floor(Number(rawCareer.wins ?? 0) || 0)),

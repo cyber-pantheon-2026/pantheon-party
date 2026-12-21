@@ -1,0 +1,524 @@
+import React, { useEffect, useState } from 'react';
+import { CHARACTER_LIST, getCharacterDef } from '../../shared/index';
+import type { CharacterId, Locale } from '../../shared/types';
+import { UI_STRINGS, fmt, pickText } from '../i18n/translations';
+import type {
+  RealtimeConnectionState,
+  RealtimeRoom,
+} from '../net/partyRealtime';
+import { getAvatarUrl } from '../systems/artAssets';
+import { partyAudio } from '../systems/audio';
+
+interface MultiplayerModalProps {
+  locale: Locale;
+  selectedCharacter: CharacterId;
+  playerName: string;
+  connState: RealtimeConnectionState;
+  pingMs: number | null;
+  socketId: string | null;
+  room: RealtimeRoom | null;
+  mySeatIndex: number | null;
+  busy: boolean;
+  errorText: string | null;
+  onChangePlayerName: (name: string) => void;
+  onSelectCharacter: (id: CharacterId) => void;
+  onCreateRoom: (nickname: string) => void;
+  onJoinRoom: (code: string, nickname: string) => void;
+  onQuickMatch: (nickname: string) => void;
+  onToggleReady: (nextReady: boolean) => void;
+  onStartMatch: () => void;
+  onLeaveRoom: () => void;
+  onFallbackSolo: () => void;
+  onClearError: () => void;
+  onClose: () => void;
+}
+
+export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
+  locale,
+  selectedCharacter,
+  playerName,
+  connState,
+  pingMs,
+  socketId,
+  room,
+  mySeatIndex,
+  busy,
+  errorText,
+  onChangePlayerName,
+  onSelectCharacter,
+  onCreateRoom,
+  onJoinRoom,
+  onQuickMatch,
+  onToggleReady,
+  onStartMatch,
+  onLeaveRoom,
+  onFallbackSolo,
+  onClearError,
+  onClose,
+}) => {
+  const t = UI_STRINGS[locale];
+  const defaultCharName = pickText(getCharacterDef(selectedCharacter).name, locale);
+  const [nicknameInput, setNicknameInput] = useState<string>(
+    playerName.trim() || defaultCharName,
+  );
+  const [codeInput, setCodeInput] = useState<string>('');
+  const [copied, setCopied] = useState<boolean>(false);
+
+  // Sync default name if user hasn't customized one yet
+  useEffect(() => {
+    if (!playerName.trim()) {
+      setNicknameInput(defaultCharName);
+    }
+  }, [defaultCharName, playerName]);
+
+  const effectiveNickname = (nicknameInput.trim() || defaultCharName).slice(0, 16);
+
+  const isHost = Boolean(room && socketId && room.hostId === socketId);
+  const mySeat =
+    room && mySeatIndex !== null
+      ? room.seats.find((s) => s.seatIndex === mySeatIndex) ?? null
+      : room && socketId
+        ? room.seats.find((s) => s.socketId === socketId) ?? null
+        : null;
+
+  const pingDot =
+    connState !== 'connected'
+      ? connState === 'connecting' || connState === 'reconnecting'
+        ? '🟡'
+        : '🔴'
+      : pingMs !== null && pingMs > 380
+        ? '🟡'
+        : '🟢';
+
+  const connLabel =
+    connState === 'connected'
+      ? pingMs !== null
+        ? `${pingMs}ms`
+        : t.mpConnected
+      : connState === 'reconnecting'
+        ? t.mpReconnecting
+        : connState === 'connecting'
+          ? t.mpConnecting
+          : t.mpDisconnected;
+
+  const handleCopyCode = async () => {
+    if (!room) return;
+    partyAudio.playSfx('click');
+    try {
+      await navigator.clipboard.writeText(room.code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Fallback copy via temporary input
+      const el = document.createElement('input');
+      el.value = room.code;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    }
+  };
+
+  const handleSubmitJoin = (e: React.FormEvent) => {
+    e.preventDefault();
+    onClearError();
+    const cleaned = codeInput.trim().toUpperCase();
+    onChangePlayerName(effectiveNickname);
+    onJoinRoom(cleaned, effectiveNickname);
+  };
+
+  return (
+    <div
+      className="modal-backdrop mp-modal-backdrop"
+      data-testid="multiplayer-modal"
+      onClick={() => {
+        if (!room) onClose();
+      }}
+    >
+      <div
+        className="modal-card mp-modal-card"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="mp-modal-header">
+          <div className="mp-header-title-col">
+            <h2 className="modal-title">🌐 {t.mpTitle}</h2>
+            <p className="mp-header-sub">{t.mpSubtitle}</p>
+          </div>
+
+          <div className="mp-header-right">
+            <span
+              className={`mp-conn-pill state-${connState}`}
+              data-testid="mp-ping-badge"
+            >
+              <span>{pingDot}</span>
+              <span>{connLabel}</span>
+            </span>
+            <button
+              type="button"
+              className="pp-btn pp-btn-glass mp-close-btn"
+              onClick={() => {
+                partyAudio.playSfx('click');
+                if (room) {
+                  onLeaveRoom();
+                }
+                onClose();
+              }}
+              aria-label={t.mpClose}
+              data-testid="mp-close-btn"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* Friendly Error Toast + Solo Fallback */}
+        {errorText && (
+          <div className="mp-error-toast" role="alert" data-testid="mp-error-toast">
+            <div className="mp-error-msg">⚠️ {errorText}</div>
+            <div className="mp-error-actions">
+              <button
+                type="button"
+                className="pp-btn pp-btn-gold mp-btn-sm"
+                onClick={onFallbackSolo}
+                data-testid="mp-fallback-solo-btn"
+              >
+                🎲 {t.mpFallbackSolo}
+              </button>
+              <button
+                type="button"
+                className="pp-btn pp-btn-glass mp-btn-sm"
+                onClick={onClearError}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STAGE A: CREATE / JOIN / QUICK MATCH */}
+        {!room ? (
+          <div className="mp-entry-body">
+            {/* Nickname + Quick Character Row */}
+            <div className="mp-profile-row">
+              <label className="mp-field">
+                <span className="mp-field-label">{t.mpNicknameLabel}</span>
+                <input
+                  type="text"
+                  className="mp-input"
+                  value={nicknameInput}
+                  maxLength={16}
+                  placeholder={t.mpNicknamePlaceholder}
+                  onChange={(e) => {
+                    setNicknameInput(e.target.value);
+                    onChangePlayerName(e.target.value);
+                  }}
+                  data-testid="mp-nickname-input"
+                />
+              </label>
+
+              <div className="mp-char-strip-wrap">
+                <span className="mp-field-label">{t.mpSwitchCharLabel}</span>
+                <div className="mp-char-strip">
+                  {CHARACTER_LIST.map((ch) => {
+                    const active = ch.id === selectedCharacter;
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        className={`mp-char-pip ${active ? 'active' : ''}`}
+                        style={active ? { borderColor: ch.accentColor } : undefined}
+                        onClick={() => onSelectCharacter(ch.id)}
+                        title={pickText(ch.name, locale)}
+                        data-testid={`mp-pre-char-${ch.id}`}
+                      >
+                        <img
+                          src={getAvatarUrl(ch.id)}
+                          alt={pickText(ch.name, locale)}
+                          draggable={false}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Primary Actions Grid */}
+            <div className="mp-actions-grid">
+              <button
+                type="button"
+                className="mp-action-card create"
+                disabled={busy}
+                onClick={() => {
+                  partyAudio.unlock();
+                  partyAudio.playSfx('click');
+                  onClearError();
+                  onChangePlayerName(effectiveNickname);
+                  onCreateRoom(effectiveNickname);
+                }}
+                data-testid="mp-create-room-btn"
+              >
+                <span className="mp-action-icon">✨</span>
+                <span className="mp-action-title">{t.mpCreateRoom}</span>
+                <span className="mp-action-sub">{t.mpCreateRoomSub}</span>
+              </button>
+
+              <button
+                type="button"
+                className="mp-action-card quick"
+                disabled={busy}
+                onClick={() => {
+                  partyAudio.unlock();
+                  partyAudio.playSfx('click');
+                  onClearError();
+                  onChangePlayerName(effectiveNickname);
+                  onQuickMatch(effectiveNickname);
+                }}
+                data-testid="mp-quick-match-btn"
+              >
+                <span className="mp-action-icon">⚡</span>
+                <span className="mp-action-title">{t.mpQuickMatch}</span>
+                <span className="mp-action-sub">{t.mpQuickMatchSub}</span>
+              </button>
+            </div>
+
+            {/* Join by 5-Char Code Form */}
+            <form className="mp-join-box" onSubmit={handleSubmitJoin}>
+              <div className="mp-field-label">🔑 {t.mpJoinRoom}</div>
+              <div className="mp-join-row">
+                <input
+                  type="text"
+                  className="mp-input mp-code-input"
+                  value={codeInput}
+                  maxLength={5}
+                  placeholder={t.mpRoomCodePlaceholder}
+                  onChange={(e) =>
+                    setCodeInput(
+                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+                    )
+                  }
+                  data-testid="mp-room-code-input"
+                />
+                <button
+                  type="submit"
+                  className="pp-btn pp-btn-cyan mp-join-submit"
+                  disabled={busy || codeInput.trim().length < 4}
+                  data-testid="mp-join-room-btn"
+                >
+                  🚀 {t.mpJoinBtn}
+                </button>
+              </div>
+            </form>
+
+            {/* Footer Fallback */}
+            <div className="mp-entry-footer">
+              <button
+                type="button"
+                className="pp-btn pp-btn-glass"
+                onClick={onFallbackSolo}
+              >
+                🎲 {t.mpFallbackSolo}
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* STAGE B: LIVE 4-SEAT ROOM ROSTER */
+          <div className="mp-room-body" data-testid="mp-room-roster">
+            {/* Room Code Banner */}
+            <div className="mp-room-banner">
+              <div className="mp-code-group">
+                <span className="mp-code-caption">{t.mpRoomCodeLabel}</span>
+                <span className="mp-code-value" data-testid="mp-active-room-code">
+                  {room.code}
+                </span>
+              </div>
+
+              <div className="mp-banner-right">
+                <span className="mp-humans-chip">
+                  👥 {fmt(t.mpHumansCount, { n: room.humanCount })}
+                </span>
+                <button
+                  type="button"
+                  className={`pp-btn ${copied ? 'pp-btn-emerald' : 'pp-btn-gold'} mp-copy-btn`}
+                  onClick={handleCopyCode}
+                  data-testid="mp-copy-code-btn"
+                >
+                  {copied ? `✓ ${t.mpCopied}` : `📋 ${t.mpCopyCode}`}
+                </button>
+              </div>
+            </div>
+
+            {/* 4-Seat Roster (P1..P4) */}
+            <div className="mp-seats-grid">
+              {room.seats.map((seat) => {
+                const isHuman = !seat.isBot && seat.connected && Boolean(seat.socketId);
+                const isSeatHost = isHuman && seat.socketId === room.hostId;
+                const isMe = isHuman && seat.socketId === socketId;
+                const charDef = getCharacterDef(seat.characterId);
+
+                return (
+                  <div
+                    key={seat.seatIndex}
+                    className={`mp-seat-card ${isHuman ? 'human' : 'ai-fill'} ${isMe ? 'is-me' : ''}`}
+                    style={
+                      isHuman
+                        ? { borderColor: `${charDef.accentColor}99` }
+                        : undefined
+                    }
+                    data-testid={`mp-seat-${seat.seatIndex}`}
+                  >
+                    <div className="mp-seat-top">
+                      <span className="mp-seat-num">
+                        {fmt(t.mpSeatLabel, { n: seat.seatIndex + 1 })}
+                      </span>
+                      <div className="mp-seat-badges">
+                        {isSeatHost && (
+                          <span className="mp-badge host">👑 {t.mpHostBadge}</span>
+                        )}
+                        {isMe && (
+                          <span className="mp-badge you">{t.youBadge}</span>
+                        )}
+                        {isHuman ? (
+                          <span
+                            className={`mp-badge ${seat.ready || isSeatHost ? 'ready' : 'waiting'}`}
+                          >
+                            {seat.ready || isSeatHost
+                              ? `✓ ${t.mpReadyBadge}`
+                              : t.mpWaitingBadge}
+                          </span>
+                        ) : (
+                          <span className="mp-badge ai">🤖 {t.mpAiAutoFill}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {isHuman ? (
+                      <div className="mp-seat-content">
+                        <div className="mp-seat-avatar-wrap">
+                          <img
+                            src={getAvatarUrl(seat.characterId)}
+                            alt={pickText(charDef.name, locale)}
+                            draggable={false}
+                          />
+                          <span className="mp-online-dot" aria-hidden="true" />
+                        </div>
+                        <div className="mp-seat-meta">
+                          <div className="mp-seat-name">
+                            {seat.name || pickText(charDef.name, locale)}
+                          </div>
+                          <div
+                            className="mp-seat-char"
+                            style={{ color: charDef.accentColor }}
+                          >
+                            {pickText(charDef.name, locale)}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mp-seat-content empty">
+                        <div className="mp-seat-ai-icon">🤖</div>
+                        <div className="mp-seat-meta">
+                          <div className="mp-seat-name ai">{t.mpAiAutoFill}</div>
+                          <div className="mp-seat-char muted">
+                            {t.mpAiAutoFillDesc}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Live Character Switcher inside Room */}
+            <div className="mp-room-char-row">
+              <span className="mp-field-label">✨ {t.mpSwitchCharLabel}</span>
+              <div className="mp-room-char-grid">
+                {CHARACTER_LIST.map((ch) => {
+                  const isMine = (mySeat?.characterId ?? selectedCharacter) === ch.id;
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      className={`mp-room-char-btn ${isMine ? 'selected' : ''}`}
+                      style={isMine ? { borderColor: ch.accentColor } : undefined}
+                      disabled={busy}
+                      onClick={() => onSelectCharacter(ch.id)}
+                      data-testid={`mp-room-char-${ch.id}`}
+                    >
+                      <img
+                        src={getAvatarUrl(ch.id)}
+                        alt={pickText(ch.name, locale)}
+                        draggable={false}
+                      />
+                      <span>{pickText(ch.name, locale)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Room Footer Actions */}
+            <div className="mp-room-footer">
+              <button
+                type="button"
+                className="pp-btn pp-btn-glass"
+                disabled={busy}
+                onClick={() => {
+                  partyAudio.playSfx('click');
+                  onLeaveRoom();
+                }}
+                data-testid="mp-leave-room-btn"
+              >
+                ← {t.mpLeaveRoom}
+              </button>
+
+              <div className="mp-room-footer-right">
+                {!isHost && (
+                  <button
+                    type="button"
+                    className={`pp-btn ${mySeat?.ready ? 'pp-btn-emerald' : 'pp-btn-violet'}`}
+                    disabled={busy}
+                    onClick={() => {
+                      partyAudio.playSfx('click');
+                      onToggleReady(!mySeat?.ready);
+                    }}
+                    data-testid="mp-ready-btn"
+                  >
+                    {mySeat?.ready ? `✓ ${t.mpCancelReady}` : `⚡ ${t.mpToggleReady}`}
+                  </button>
+                )}
+
+                {isHost ? (
+                  <div className="mp-start-col">
+                    <button
+                      type="button"
+                      className="pp-btn pp-btn-gold mp-start-btn"
+                      disabled={busy}
+                      onClick={() => {
+                        partyAudio.unlock();
+                        partyAudio.playSfx('skill');
+                        onStartMatch();
+                      }}
+                      data-testid="mp-start-match-btn"
+                    >
+                      🎲 {t.mpStartMatch}
+                    </button>
+                    <span className="mp-start-hint">{t.mpStartMatchHint}</span>
+                  </div>
+                ) : (
+                  <div className="mp-waiting-pill" data-testid="mp-waiting-host">
+                    ⏳ {t.mpWaitingHost}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

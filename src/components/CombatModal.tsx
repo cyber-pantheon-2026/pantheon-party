@@ -19,6 +19,7 @@ interface CombatModalProps {
   state: GameState;
   humanPlayerId: string;
   locale: Locale;
+  isOnline?: boolean;
   onDispatch: (action: ClientAction) => void;
 }
 
@@ -134,6 +135,7 @@ export const CombatModal: React.FC<CombatModalProps> = ({
   state,
   humanPlayerId,
   locale,
+  isOnline = false,
   onDispatch,
 }) => {
   const combat = state.activeCombat;
@@ -511,15 +513,24 @@ export const CombatModal: React.FC<CombatModalProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              className="pp-btn pp-btn-gold"
-              style={{ padding: '12px 20px', fontSize: 15 }}
-              onClick={() => onDispatch({ type: 'combat_acknowledge' })}
-              data-testid="combat-continue-btn"
-            >
-              ▶ {t.continueBtn}
-            </button>
+            {(!isOnline ||
+              isHumanActing ||
+              combat.attackerId === humanPlayerId ||
+              combat.defenderId === humanPlayerId) ? (
+              <button
+                type="button"
+                className="pp-btn pp-btn-gold"
+                style={{ padding: '12px 20px', fontSize: 15 }}
+                onClick={() => onDispatch({ type: 'combat_acknowledge' })}
+                data-testid="combat-continue-btn"
+              >
+                ▶ {t.continueBtn}
+              </button>
+            ) : (
+              <div style={{ textAlign: 'center', color: '#b6aed4', fontWeight: 800 }}>
+                ⏳ {t.waitingOpponent}
+              </div>
+            )}
           </div>
         )}
       </div>
