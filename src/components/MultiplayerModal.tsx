@@ -20,16 +20,25 @@ interface MultiplayerModalProps {
   mySeatIndex: number | null;
   busy: boolean;
   errorText: string | null;
+  infoText: string | null;
+  infoTone?: 'info' | 'warning';
+  qmSearching: boolean;
+  qmRemainingSec: number;
+  qmTotalSec: number;
   onChangePlayerName: (name: string) => void;
   onSelectCharacter: (id: CharacterId) => void;
-  onCreateRoom: (nickname: string) => void;
+  onCreateRoom: (nickname: string, isPublic: boolean) => void;
   onJoinRoom: (code: string, nickname: string) => void;
   onQuickMatch: (nickname: string) => void;
+  onCancelQuickMatch: () => void;
+  onToggleVisibility: (nextIsPublic: boolean) => void;
+  onKickPlayer: (targetSocketId: string | null, seatIndex: number) => void;
   onToggleReady: (nextReady: boolean) => void;
   onStartMatch: () => void;
   onLeaveRoom: () => void;
   onFallbackSolo: () => void;
   onClearError: () => void;
+  onClearInfo: () => void;
   onClose: () => void;
 }
 
@@ -44,16 +53,25 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   mySeatIndex,
   busy,
   errorText,
+  infoText,
+  infoTone = 'info',
+  qmSearching,
+  qmRemainingSec,
+  qmTotalSec,
   onChangePlayerName,
   onSelectCharacter,
   onCreateRoom,
   onJoinRoom,
   onQuickMatch,
+  onCancelQuickMatch,
+  onToggleVisibility,
+  onKickPlayer,
   onToggleReady,
   onStartMatch,
   onLeaveRoom,
   onFallbackSolo,
   onClearError,
+  onClearInfo,
   onClose,
 }) => {
   const t = UI_STRINGS[locale];
@@ -63,6 +81,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   );
   const [codeInput, setCodeInput] = useState<string>('');
   const [copied, setCopied] = useState<boolean>(false);
+  const [createIsPublic, setCreateIsPublic] = useState<boolean>(true);
 
   // Sync default name if user hasn't customized one yet
   useEffect(() => {
@@ -74,6 +93,13 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   const effectiveNickname = (nicknameInput.trim() || defaultCharName).slice(0, 16);
 
   const isHost = Boolean(room && socketId && room.hostId === socketId);
+  const isLobbyPhase = Boolean(
+    room && (room.status === 'lobby' || room.status === 'waiting'),
+  );
+  const qmProgressPct = Math.max(
+    0,
+    Math.min(100, (qmRemainingSec / Math.max(1, qmTotalSec)) * 100),
+  );
   const mySeat =
     room && mySeatIndex !== null
       ? room.seats.find((s) => s.seatIndex === mySeatIndex) ?? null
@@ -134,7 +160,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
       className="modal-backdrop mp-modal-backdrop"
       data-testid="multiplayer-modal"
       onClick={() => {
-        if (!room) onClose();
+        if (!room && !qmSearching) onClose();
       }}
     >
       <div
@@ -198,6 +224,27 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
           </div>
         )}
 
+        {/* Friendly Info / Kicked Toast Banner */}
+        {infoText && (
+          <div
+            className={`mp-info-toast tone-${infoTone}`}
+            role="status"
+            data-testid="mp-info-toast"
+          >
+            <div className="mp-info-msg">
+              {infoTone === 'warning' ? '🚪' : '✨'} {infoText}
+            </div>
+            <button
+              type="button"
+              className="pp-btn pp-btn-glass mp-btn-sm"
+              onClick={onClearInfo}
+              aria-label={t.mpClose}
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* STAGE A: CREATE / JOIN / QUICK MATCH */}
         {!room ? (
           <div className="mp-entry-body">
@@ -246,34 +293,121 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
               </div>
             </div>
 
+            {/* Quick Match Live Countdown Card */}
+            {qmSearching && (
+              <div
+                className="mp-qm-card"
+                role="status"
+                data-testid="mp-quickmatch-searching"
+              >
+                <div className="mp-qm-top">
+                  <div className="mp-qm-lead">
+                    <span className="mp-qm-pulse" aria-hidden="true">
+                      ⚡
+                    </span>
+                    <span className="mp-qm-text">
+                      {fmt(t.mpQmSearching, {
+                        sec: qmRemainingSec,
+                        total: qmTotalSec,
+                      })}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="pp-btn pp-btn-crimson mp-btn-sm mp-qm-cancel-btn"
+                    onClick={() => {
+                      partyAudio.playSfx('click');
+                      onCancelQuickMatch();
+                    }}
+                    data-testid="mp-cancel-quickmatch-btn"
+                  >
+                    ✕ {t.mpQmCancel}
+                  </button>
+                </div>
+                <div className="mp-qm-bar-track" aria-hidden="true">
+                  <div
+                    className="mp-qm-bar-fill"
+                    style={{ width: `${qmProgressPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Pre-Create Room Visibility Toggle */}
+            <div
+              className="mp-visibility-bar"
+              data-testid="mp-pre-visibility-toggle"
+            >
+              <div className="mp-vis-label-col">
+                <span className="mp-field-label">{t.mpVisibilityLabel}</span>
+                <span className="mp-vis-hint">
+                  {createIsPublic ? t.mpPublicRoomHint : t.mpPrivateRoomHint}
+                </span>
+              </div>
+              <div className="mp-vis-segmented" role="radiogroup" aria-label={t.mpVisibilityLabel}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={createIsPublic}
+                  className={`mp-vis-opt ${createIsPublic ? 'active public' : ''}`}
+                  disabled={busy || qmSearching}
+                  onClick={() => {
+                    partyAudio.playSfx('click');
+                    setCreateIsPublic(true);
+                  }}
+                  data-testid="mp-pre-public-btn"
+                >
+                  🌐 {t.mpPublicRoom}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!createIsPublic}
+                  className={`mp-vis-opt ${!createIsPublic ? 'active private' : ''}`}
+                  disabled={busy || qmSearching}
+                  onClick={() => {
+                    partyAudio.playSfx('click');
+                    setCreateIsPublic(false);
+                  }}
+                  data-testid="mp-pre-private-btn"
+                >
+                  🔒 {t.mpPrivateRoom}
+                </button>
+              </div>
+            </div>
+
             {/* Primary Actions Grid */}
             <div className="mp-actions-grid">
               <button
                 type="button"
                 className="mp-action-card create"
-                disabled={busy}
+                disabled={busy || qmSearching}
                 onClick={() => {
                   partyAudio.unlock();
                   partyAudio.playSfx('click');
                   onClearError();
+                  onClearInfo();
                   onChangePlayerName(effectiveNickname);
-                  onCreateRoom(effectiveNickname);
+                  onCreateRoom(effectiveNickname, createIsPublic);
                 }}
                 data-testid="mp-create-room-btn"
               >
-                <span className="mp-action-icon">✨</span>
+                <span className="mp-action-icon">{createIsPublic ? '✨' : '🔒'}</span>
                 <span className="mp-action-title">{t.mpCreateRoom}</span>
-                <span className="mp-action-sub">{t.mpCreateRoomSub}</span>
+                <span className="mp-action-sub">
+                  {createIsPublic ? t.mpCreateRoomSub : t.mpCreateRoomPrivateSub}
+                </span>
               </button>
 
               <button
                 type="button"
                 className="mp-action-card quick"
-                disabled={busy}
+                disabled={busy || qmSearching}
                 onClick={() => {
                   partyAudio.unlock();
                   partyAudio.playSfx('click');
                   onClearError();
+                  onClearInfo();
                   onChangePlayerName(effectiveNickname);
                   onQuickMatch(effectiveNickname);
                 }}
@@ -294,6 +428,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                   className="mp-input mp-code-input"
                   value={codeInput}
                   maxLength={5}
+                  disabled={busy || qmSearching}
                   placeholder={t.mpRoomCodePlaceholder}
                   onChange={(e) =>
                     setCodeInput(
@@ -305,7 +440,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                 <button
                   type="submit"
                   className="pp-btn pp-btn-cyan mp-join-submit"
-                  disabled={busy || codeInput.trim().length < 4}
+                  disabled={busy || qmSearching || codeInput.trim().length < 4}
                   data-testid="mp-join-room-btn"
                 >
                   🚀 {t.mpJoinBtn}
@@ -337,6 +472,35 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
               </div>
 
               <div className="mp-banner-right">
+                {isHost && isLobbyPhase ? (
+                  <button
+                    type="button"
+                    className={`mp-room-vis-pill clickable ${room.isPublic ? 'is-public' : 'is-private'}`}
+                    disabled={busy}
+                    title={t.mpToggleVisibilityTip}
+                    onClick={() => {
+                      partyAudio.playSfx('click');
+                      onToggleVisibility(!room.isPublic);
+                    }}
+                    data-testid="mp-room-visibility-toggle"
+                    data-visibility={room.isPublic ? 'public' : 'private'}
+                  >
+                    <span>{room.isPublic ? '🌐' : '🔒'}</span>
+                    <span>{room.isPublic ? t.mpPublicRoom : t.mpPrivateRoom}</span>
+                    <span className="mp-vis-swap" aria-hidden="true">
+                      ⇄
+                    </span>
+                  </button>
+                ) : (
+                  <span
+                    className={`mp-room-vis-pill ${room.isPublic ? 'is-public' : 'is-private'}`}
+                    data-testid="mp-room-visibility-badge"
+                    data-visibility={room.isPublic ? 'public' : 'private'}
+                  >
+                    <span>{room.isPublic ? '🌐' : '🔒'}</span>
+                    <span>{room.isPublic ? t.mpPublicRoom : t.mpPrivateRoom}</span>
+                  </span>
+                )}
                 <span className="mp-humans-chip">
                   👥 {fmt(t.mpHumansCount, { n: room.humanCount })}
                 </span>
@@ -416,6 +580,20 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                             {pickText(charDef.name, locale)}
                           </div>
                         </div>
+                        {isHost && isLobbyPhase && !isSeatHost && (
+                          <button
+                            type="button"
+                            className="mp-kick-btn"
+                            disabled={busy}
+                            onClick={() => {
+                              partyAudio.playSfx('click');
+                              onKickPlayer(seat.socketId, seat.seatIndex);
+                            }}
+                            data-testid={`mp-kick-btn-${seat.seatIndex}`}
+                          >
+                            {t.mpKickBtn}
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="mp-seat-content empty">

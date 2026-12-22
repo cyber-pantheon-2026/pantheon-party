@@ -4460,6 +4460,179 @@ button:disabled {
   font-size: 12px;
 }
 
+.mp-info-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+}
+
+.mp-info-toast.tone-info {
+  background: rgba(14, 116, 144, 0.24);
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #e0f2fe;
+}
+
+.mp-info-toast.tone-warning {
+  background: rgba(217, 119, 6, 0.24);
+  border: 1px solid rgba(251, 191, 36, 0.68);
+  color: #fef3c7;
+}
+
+.mp-info-msg {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  flex: 1;
+}
+
+/* Quick Match Searching Banner */
+.mp-qm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(139, 92, 246, 0.26));
+  border: 1.5px solid rgba(56, 189, 248, 0.72);
+  box-shadow: 0 8px 24px rgba(56, 189, 248, 0.2);
+}
+
+.mp-qm-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mp-qm-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 180px;
+}
+
+.mp-qm-pulse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.26);
+  border: 1px solid rgba(125, 211, 252, 0.65);
+  font-size: 15px;
+  flex-shrink: 0;
+  animation: mpQmPulse 1.15s ease-in-out infinite;
+}
+
+@keyframes mpQmPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.5);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 7px rgba(56, 189, 248, 0);
+  }
+}
+
+.mp-qm-text {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f0f9ff;
+  line-height: 1.38;
+}
+
+.mp-qm-cancel-btn {
+  flex-shrink: 0;
+}
+
+.mp-qm-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.7);
+  overflow: hidden;
+}
+
+.mp-qm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8 0%, #a855f7 60%, #fde047 100%);
+  transition: width 0.35s linear;
+}
+
+/* Pre-Create Room Visibility Bar */
+.mp-visibility-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.mp-vis-label-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mp-vis-hint {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.mp-vis-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(9, 7, 26, 0.85);
+  border: 1px solid rgba(184, 156, 255, 0.28);
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mp-vis-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  white-space: nowrap;
+}
+
+.mp-vis-opt:hover:not(:disabled) {
+  color: #fff;
+}
+
+.mp-vis-opt.active.public {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.32), rgba(56, 189, 248, 0.36));
+  color: #ecfdf5;
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.65);
+}
+
+.mp-vis-opt.active.private {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(244, 63, 94, 0.3));
+  color: #fef3c7;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.65);
+}
+
 .mp-entry-body,
 .mp-room-body {
   display: flex;
@@ -4674,8 +4847,42 @@ button:disabled {
 .mp-banner-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+.mp-room-vis-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  transition: transform 0.14s ease, filter 0.14s ease, border-color 0.16s ease;
+}
+
+.mp-room-vis-pill.is-public {
+  background: rgba(16, 185, 129, 0.22);
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+}
+
+.mp-room-vis-pill.is-private {
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.68);
+  color: #fde68a;
+}
+
+.mp-room-vis-pill.clickable:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+
+.mp-vis-swap {
+  font-size: 11px;
+  opacity: 0.85;
 }
 
 .mp-humans-chip {
@@ -4836,9 +5043,29 @@ button:disabled {
 
 .mp-seat-meta {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.mp-kick-btn {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #ffe4e6;
+  background: rgba(225, 29, 72, 0.26);
+  border: 1px solid rgba(251, 113, 133, 0.68);
+  white-space: nowrap;
+  transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.mp-kick-btn:hover:not(:disabled) {
+  background: rgba(225, 29, 72, 0.5);
+  border-color: #fda4af;
+  transform: translateY(-1px);
 }
 
 .mp-seat-name {
@@ -5021,6 +5248,49 @@ button:disabled {
   .mp-actions-grid {
     grid-template-columns: 1fr;
     gap: 9px;
+  }
+
+  .mp-visibility-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 9px 11px;
+  }
+
+  .mp-vis-segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .mp-vis-opt {
+    justify-content: center;
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+
+  .mp-qm-card {
+    padding: 10px 12px;
+  }
+
+  .mp-qm-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .mp-qm-cancel-btn {
+    width: 100%;
+  }
+
+  .mp-room-vis-pill {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .mp-kick-btn {
+    padding: 5px 9px;
+    font-size: 11px;
   }
 
   .mp-action-card {

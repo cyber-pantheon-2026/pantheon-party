@@ -36,8 +36,20 @@ export interface UiStrings {
   mpNicknamePlaceholder: string;
   mpCreateRoom: string;
   mpCreateRoomSub: string;
+  mpCreateRoomPrivateSub: string;
+  mpVisibilityLabel: string;
+  mpPublicRoom: string;
+  mpPrivateRoom: string;
+  mpPublicRoomHint: string;
+  mpPrivateRoomHint: string;
+  mpToggleVisibilityTip: string;
   mpQuickMatch: string;
   mpQuickMatchSub: string;
+  mpQmSearching: string;
+  mpQmCancel: string;
+  mpQmAutoCreatedToast: string;
+  mpKickBtn: string;
+  mpKickedToast: string;
   mpJoinRoom: string;
   mpRoomCodePlaceholder: string;
   mpJoinBtn: string;
@@ -266,8 +278,20 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     mpNicknamePlaceholder: '輸入你的暱稱',
     mpCreateRoom: '建立房間',
     mpCreateRoomSub: '開啟公開房並取得 5 碼房號',
+    mpCreateRoomPrivateSub: '開啟私人房並取得 5 碼房號',
+    mpVisibilityLabel: '房間公開設定',
+    mpPublicRoom: '公開房',
+    mpPrivateRoom: '私人房',
+    mpPublicRoomHint: '允許快速配對玩家加入',
+    mpPrivateRoomHint: '僅限透過 5 碼房號加入',
+    mpToggleVisibilityTip: '點擊切換公開或私人狀態',
     mpQuickMatch: '快速配對',
-    mpQuickMatchSub: '自動加入空位或建立新房',
+    mpQuickMatchSub: '搜尋公開房或配對玩家，60 秒後自動開房',
+    mpQmSearching: '正在配對中… 剩餘 {sec} 秒（{total} 秒後將自動建立公開房）',
+    mpQmCancel: '取消配對',
+    mpQmAutoCreatedToast: '已為您自動建立公開房',
+    mpKickBtn: '踢出',
+    mpKickedToast: '已被房主移出房間',
     mpJoinRoom: '輸入房號加入',
     mpRoomCodePlaceholder: '5 碼房號',
     mpJoinBtn: '加入',
@@ -496,8 +520,20 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     mpNicknamePlaceholder: 'Enter your nickname',
     mpCreateRoom: 'Create Room',
     mpCreateRoomSub: 'Open a public room with a 5-char code',
+    mpCreateRoomPrivateSub: 'Open a private room with a 5-char code',
+    mpVisibilityLabel: 'Room Visibility',
+    mpPublicRoom: 'Public Room',
+    mpPrivateRoom: 'Private Room',
+    mpPublicRoomHint: 'Open to Quick Match players',
+    mpPrivateRoomHint: 'Join by 5-character code only',
+    mpToggleVisibilityTip: 'Click to switch between Public and Private',
     mpQuickMatch: 'Quick Match',
-    mpQuickMatchSub: 'Join an open room or host a new one',
+    mpQuickMatchSub: 'Find a match or auto-open a public room after 60s',
+    mpQmSearching: 'Searching for a match… {sec}s remaining (auto-creating a public room after {total}s)',
+    mpQmCancel: 'Cancel',
+    mpQmAutoCreatedToast: 'Automatically created a public room for you.',
+    mpKickBtn: 'Kick',
+    mpKickedToast: 'You were removed from the room by the host.',
     mpJoinRoom: 'Join by Room Code',
     mpRoomCodePlaceholder: '5-CHAR CODE',
     mpJoinBtn: 'Join',
@@ -726,8 +762,20 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     mpNicknamePlaceholder: 'ニックネームを入力',
     mpCreateRoom: 'ルーム作成',
     mpCreateRoomSub: '5桁のルームコードを発行して公開',
+    mpCreateRoomPrivateSub: '5桁のルームコードで非公開ルームを作成',
+    mpVisibilityLabel: 'ルーム公開設定',
+    mpPublicRoom: '公開ルーム',
+    mpPrivateRoom: '非公開ルーム',
+    mpPublicRoomHint: 'クイックマッチからの参加を許可',
+    mpPrivateRoomHint: '5桁のルームコードでのみ参加可能',
+    mpToggleVisibilityTip: 'クリックで公開・非公開を切り替え',
     mpQuickMatch: 'クイックマッチ',
-    mpQuickMatchSub: '空きルームに参加または新規作成',
+    mpQuickMatchSub: '公開ルームを検索し、60秒後に公開ルームを自動作成',
+    mpQmSearching: 'マッチング検索中… 残り {sec} 秒（{total} 秒後に公開ルームを自動作成します）',
+    mpQmCancel: 'キャンセル',
+    mpQmAutoCreatedToast: '公開ルームを自動作成しました。',
+    mpKickBtn: 'キック',
+    mpKickedToast: 'ホストによってルームから退出させられました。',
     mpJoinRoom: 'ルームコードで参加',
     mpRoomCodePlaceholder: '5桁コード',
     mpJoinBtn: '参加',

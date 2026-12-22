@@ -6,7 +6,23 @@ import type {
   GameState,
 } from '../../shared/types';
 
-export const REALTIME_URL = 'https://cyber-pantheon-realtime.e87870823.workers.dev';
+export const DEFAULT_REALTIME_URL =
+  'https://cyber-pantheon-realtime.e87870823.workers.dev';
+
+export function resolveRealtimeUrl(): string {
+  if (typeof window !== 'undefined') {
+    const override = new URLSearchParams(window.location.search).get('realtimeUrl');
+    if (
+      override &&
+      (override.startsWith('http://127.0.0.1') || override.startsWith('http://localhost'))
+    ) {
+      return override.replace(/\/+$/, '');
+    }
+  }
+  return DEFAULT_REALTIME_URL;
+}
+
+export const REALTIME_URL = resolveRealtimeUrl();
 const PARTY_NAMESPACE = '/party';
 const ACK_TIMEOUT_MS = 8500;
 const PING_INTERVAL_MS = 5000;
@@ -37,6 +53,7 @@ export interface RealtimeSeat {
 
 export interface RealtimeRoom {
   code: string;
+  isPublic: boolean;
   status: string;
   hostId: string | null;
   maxSeats: number;
@@ -52,6 +69,13 @@ export interface RoomActionAck {
   seatIndex?: number;
   created?: boolean;
   seed?: number;
+  isPublic?: boolean;
+  matched?: boolean;
+  searching?: boolean;
+  queuedAt?: number;
+  kickedSocketId?: string;
+  kickedSeatIndex?: number;
+  removed?: boolean;
   error?: string;
 }
 
@@ -81,6 +105,8 @@ export interface PartyRealtimeListeners {
   onPingUpdate?: (pingMs: number | null) => void;
   onRoomState?: (room: RealtimeRoom) => void;
   onHostChanged?: (hostId: string) => void;
+  onKicked?: (data: { code?: string; reason?: string }) => void;
+  onMatchFound?: (data: { room: RealtimeRoom; seatIndex?: number; created?: boolean }) => void;
   onGameStarted?: (data: { room: RealtimeRoom; seed: number }) => void;
   onStateSync?: (payload: StateSyncPayload, envelope: RelayEnvelope<StateSyncPayload>) => void;
   onRemoteAction?: (
@@ -156,6 +182,7 @@ export function normalizeRealtimeRoom(raw: unknown): RealtimeRoom | null {
 
   return {
     code,
+    isPublic: obj.isPublic !== false,
     status: typeof obj.status === 'string' ? obj.status : 'lobby',
     hostId: typeof obj.hostId === 'string' ? obj.hostId : null,
     maxSeats,
@@ -218,7 +245,8 @@ export class PartyRealtimeClient {
     }
 
     this.updateConnState('connecting');
-    const socket = io(`${REALTIME_URL}${PARTY_NAMESPACE}`, {
+    const realtimeBaseUrl = resolveRealtimeUrl();
+    const socket = io(`${realtimeBaseUrl}${PARTY_NAMESPACE}`, {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: 10,
@@ -262,6 +290,31 @@ export class PartyRealtimeClient {
       if (obj?.hostId) {
         this.listeners.onHostChanged?.(obj.hostId);
       }
+    });
+
+    socket.on('kicked', (raw: unknown) => {
+      this.currentRoomCode = null;
+      const obj = (raw && typeof raw === 'object' ? raw : {}) as {
+        code?: string;
+        reason?: string;
+      };
+      this.listeners.onKicked?.({
+        code: typeof obj.code === 'string' ? obj.code : undefined,
+        reason: typeof obj.reason === 'string' ? obj.reason : undefined,
+      });
+    });
+
+    socket.on('match_found', (raw: unknown) => {
+      if (!raw || typeof raw !== 'object') return;
+      const obj = raw as { room?: unknown; seatIndex?: number; created?: boolean };
+      const room = normalizeRealtimeRoom(obj.room);
+      if (!room) return;
+      this.currentRoomCode = room.code;
+      this.listeners.onMatchFound?.({
+        room,
+        seatIndex: typeof obj.seatIndex === 'number' ? obj.seatIndex : undefined,
+        created: Boolean(obj.created),
+      });
     });
 
     socket.on('game_started', (raw: unknown) => {
@@ -413,11 +466,54 @@ export class PartyRealtimeClient {
   public async quickMatch(params: {
     playerName: string;
     characterId: CharacterId;
+    createIfEmpty?: boolean;
+    boardId?: string;
+    maxTurns?: number;
   }): Promise<RoomActionAck> {
     return this.emitWithAck<RoomActionAck>('quick_match', {
       playerName: params.playerName,
       characterId: params.characterId,
+      createIfEmpty: params.createIfEmpty ?? false,
+      boardId: params.boardId ?? 'starlight-campus',
+      maxTurns: params.maxTurns ?? 10,
     });
+  }
+
+  public async cancelQuickMatch(): Promise<RoomActionAck> {
+    if (!this.socket || !this.socket.connected) {
+      return { ok: true, removed: false };
+    }
+    return new Promise<RoomActionAck>((resolve) => {
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        resolve({ ok: true, removed: false });
+      }, 2500);
+
+      this.socket?.emit('cancel_quick_match', {}, (res: unknown) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        const ack = (res && typeof res === 'object' ? res : { ok: true }) as RoomActionAck;
+        resolve(ack);
+      });
+    });
+  }
+
+  public async setVisibility(isPublic: boolean): Promise<RoomActionAck> {
+    return this.emitWithAck<RoomActionAck>('set_visibility', { isPublic });
+  }
+
+  public async kickPlayer(params: {
+    targetSocketId?: string | null;
+    seatIndex: number;
+  }): Promise<RoomActionAck> {
+    const payload: Record<string, unknown> = { seatIndex: params.seatIndex };
+    if (params.targetSocketId) {
+      payload.targetSocketId = params.targetSocketId;
+    }
+    return this.emitWithAck<RoomActionAck>('kick_player', payload);
   }
 
   public async selectCharacter(characterId: CharacterId, ready?: boolean): Promise<RoomActionAck> {
@@ -512,7 +608,7 @@ export class PartyRealtimeClient {
     // Fallback: measure HTTP health RTT
     try {
       const start = performance.now();
-      const res = await fetch(`${REALTIME_URL}/health`, {
+      const res = await fetch(`${resolveRealtimeUrl()}/health`, {
         method: 'GET',
         cache: 'no-store',
       });

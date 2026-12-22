@@ -88,6 +88,19 @@ declare global {
 
 const HUMAN_PLAYER_ID = 'player-1';
 
+function getQuickMatchTimeoutSec(): number {
+  if (typeof window === 'undefined') return 60;
+  const raw = new URLSearchParams(window.location.search).get(
+    'quickMatchTimeoutSec',
+  );
+  if (!raw) return 60;
+  const parsed = Number(raw);
+  if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 600) {
+    return Math.floor(parsed);
+  }
+  return 60;
+}
+
 function buildSoloMatch(selectedCharacter: CharacterId, locale: Locale): GameState {
   const humanDef = getCharacterDef(selectedCharacter);
   const rivals = CHARACTER_LIST.filter((c) => c.id !== selectedCharacter).slice(0, 3);
@@ -203,6 +216,17 @@ export const App: React.FC = () => {
   const [mySeatIndex, setMySeatIndex] = useState<number | null>(null);
   const [mpBusy, setMpBusy] = useState(false);
   const [mpError, setMpError] = useState<string | null>(null);
+  const [mpInfo, setMpInfo] = useState<{
+    text: string;
+    tone: 'info' | 'warning';
+  } | null>(null);
+  const [qmSearching, setQmSearching] = useState(false);
+  const [qmTotalSec, setQmTotalSec] = useState<number>(() =>
+    getQuickMatchTimeoutSec(),
+  );
+  const [qmRemainingSec, setQmRemainingSec] = useState<number>(() =>
+    getQuickMatchTimeoutSec(),
+  );
   const [mpNotice, setMpNotice] = useState<string | null>(null);
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('balanced');
   const [recenterSeq, setRecenterSeq] = useState(0);
@@ -244,6 +268,21 @@ export const App: React.FC = () => {
   const lastBroadcastAtRef = useRef<number>(0);
   const syncTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const qmTimerRef = useRef<number | null>(null);
+  const qmSearchingRef = useRef<boolean>(false);
+  const qmGenerationRef = useRef<number>(0);
+  const qmNicknameRef = useRef<string>('');
+  const selectedCharRef = useRef<CharacterId>(save.selectedCharacter);
+  selectedCharRef.current = save.selectedCharacter;
+
+  const stopQuickMatchTimer = useCallback(() => {
+    if (qmTimerRef.current !== null) {
+      window.clearInterval(qmTimerRef.current);
+      qmTimerRef.current = null;
+    }
+    qmSearchingRef.current = false;
+    setQmSearching(false);
+  }, []);
 
   const locale: Locale = save.locale;
   const localeRef = useRef(locale);
@@ -372,6 +411,11 @@ export const App: React.FC = () => {
   const startSoloMatch = useCallback(() => {
     partyAudio.unlock();
     partyAudio.playSfx('skill');
+    if (qmSearchingRef.current) {
+      qmGenerationRef.current += 1;
+      stopQuickMatchTimer();
+      void partyRealtime.cancelQuickMatch();
+    }
     if (onlineRoomRef.current) {
       void partyRealtime.leaveRoom();
       setOnlineRoom(null);
@@ -379,6 +423,7 @@ export const App: React.FC = () => {
     }
     setShowMultiplayer(false);
     setMpError(null);
+    setMpInfo(null);
     recordedMatchRef.current = null;
     lastCutInSeqRef.current = 0;
     setActiveBannerCutIn(null);
@@ -386,7 +431,7 @@ export const App: React.FC = () => {
     const fresh = buildSoloMatch(save.selectedCharacter, save.locale);
     setGameState(fresh);
     setScreen('game');
-  }, [save.locale, save.selectedCharacter]);
+  }, [save.locale, save.selectedCharacter, stopQuickMatchTimer]);
 
   const executeLocalAction = useCallback(
     (action: ClientAction, explicitActorId?: string) => {
@@ -534,6 +579,10 @@ export const App: React.FC = () => {
         setMpPingMs(ms);
       },
       onRoomState: (room) => {
+        if (qmSearchingRef.current) {
+          qmGenerationRef.current += 1;
+          stopQuickMatchTimer();
+        }
         setOnlineRoom(room);
         const sid = partyRealtime.getSocketId();
         if (sid) {
@@ -541,6 +590,39 @@ export const App: React.FC = () => {
           if (mine) setMySeatIndex(mine.seatIndex);
         }
         reconcileRoomSeatsOnHost(room);
+      },
+      onKicked: () => {
+        qmGenerationRef.current += 1;
+        stopQuickMatchTimer();
+        setOnlineRoom(null);
+        setMySeatIndex(null);
+        setMpBusy(false);
+        setMpError(null);
+        if (screenRef.current === 'game') {
+          setGameState(null);
+          setScreen('lobby');
+          setPicker(null);
+          setActiveBannerCutIn(null);
+          setShowMultiplayer(true);
+        }
+        const kickedMsg = UI_STRINGS[localeRef.current].mpKickedToast;
+        setMpInfo({ text: kickedMsg, tone: 'warning' });
+        showTransientNotice(kickedMsg);
+      },
+      onMatchFound: ({ room, seatIndex }) => {
+        qmGenerationRef.current += 1;
+        stopQuickMatchTimer();
+        setMpBusy(false);
+        setMpError(null);
+        setOnlineRoom(room);
+        if (typeof seatIndex === 'number') {
+          setMySeatIndex(seatIndex);
+        } else {
+          const sid = partyRealtime.getSocketId();
+          const mine = sid ? room.seats.find((s) => s.socketId === sid) : undefined;
+          if (mine) setMySeatIndex(mine.seatIndex);
+        }
+        setMpSocketId(partyRealtime.getSocketId());
       },
       onHostChanged: (newHostId) => {
         const sid = partyRealtime.getSocketId();
@@ -680,8 +762,16 @@ export const App: React.FC = () => {
       if (noticeTimerRef.current !== null) {
         window.clearTimeout(noticeTimerRef.current);
       }
+      if (qmTimerRef.current !== null) {
+        window.clearInterval(qmTimerRef.current);
+        qmTimerRef.current = null;
+      }
+      if (qmSearchingRef.current) {
+        qmSearchingRef.current = false;
+        void partyRealtime.cancelQuickMatch();
+      }
     };
-  }, [executeLocalAction, reconcileRoomSeatsOnHost, showTransientNotice]);
+  }, [executeLocalAction, reconcileRoomSeatsOnHost, showTransientNotice, stopQuickMatchTimer]);
 
   // Authoritative Host throttled state_sync broadcaster
   useEffect(() => {
@@ -729,6 +819,7 @@ export const App: React.FC = () => {
     partyAudio.unlock();
     partyAudio.playSfx('click');
     setMpError(null);
+    setMpInfo(null);
     setShowMultiplayer(true);
     partyRealtime.connect();
   }, []);
@@ -757,14 +848,20 @@ export const App: React.FC = () => {
   );
 
   const handleMpCreateRoom = useCallback(
-    async (nickname: string) => {
+    async (nickname: string, isPublic = true) => {
+      if (qmSearchingRef.current) {
+        qmGenerationRef.current += 1;
+        stopQuickMatchTimer();
+        void partyRealtime.cancelQuickMatch();
+      }
       setMpBusy(true);
       setMpError(null);
+      setMpInfo(null);
       try {
         const ack = await partyRealtime.createRoom({
           playerName: nickname,
           characterId: save.selectedCharacter,
-          isPublic: true,
+          isPublic,
           boardId: 'starlight-campus',
           maxTurns: 10,
         });
@@ -781,7 +878,7 @@ export const App: React.FC = () => {
         setMpBusy(false);
       }
     },
-    [locale, save.selectedCharacter],
+    [locale, save.selectedCharacter, stopQuickMatchTimer],
   );
 
   const handleMpJoinRoom = useCallback(
@@ -791,8 +888,14 @@ export const App: React.FC = () => {
         setMpError(UI_STRINGS[locale].mpErrInvalidCode);
         return;
       }
+      if (qmSearchingRef.current) {
+        qmGenerationRef.current += 1;
+        stopQuickMatchTimer();
+        void partyRealtime.cancelQuickMatch();
+      }
       setMpBusy(true);
       setMpError(null);
+      setMpInfo(null);
       try {
         const ack = await partyRealtime.joinRoom({
           code: trimmed,
@@ -812,32 +915,156 @@ export const App: React.FC = () => {
         setMpBusy(false);
       }
     },
-    [locale, save.selectedCharacter],
+    [locale, save.selectedCharacter, stopQuickMatchTimer],
   );
+
+  const handleMpCancelQuickMatch = useCallback(() => {
+    qmGenerationRef.current += 1;
+    stopQuickMatchTimer();
+    void partyRealtime.cancelQuickMatch();
+  }, [stopQuickMatchTimer]);
 
   const handleMpQuickMatch = useCallback(
     async (nickname: string) => {
+      const gen = qmGenerationRef.current + 1;
+      qmGenerationRef.current = gen;
+      stopQuickMatchTimer();
+      qmNicknameRef.current = nickname;
       setMpBusy(true);
       setMpError(null);
+      setMpInfo(null);
       try {
         const ack = await partyRealtime.quickMatch({
           playerName: nickname,
           characterId: save.selectedCharacter,
+          createIfEmpty: false,
+          boardId: 'starlight-campus',
+          maxTurns: 10,
         });
-        if (!ack.ok || !ack.room) {
+        if (qmGenerationRef.current !== gen) return;
+        if (!ack.ok) {
           setMpError(mapRealtimeError(ack.error, locale));
           return;
         }
-        setOnlineRoom(ack.room);
-        if (typeof ack.seatIndex === 'number') setMySeatIndex(ack.seatIndex);
-        setMpSocketId(partyRealtime.getSocketId());
+        if (ack.matched && ack.room) {
+          setOnlineRoom(ack.room);
+          if (typeof ack.seatIndex === 'number') setMySeatIndex(ack.seatIndex);
+          setMpSocketId(partyRealtime.getSocketId());
+          return;
+        }
+        if (ack.searching) {
+          const total = getQuickMatchTimeoutSec();
+          let remaining = total;
+          setQmTotalSec(total);
+          setQmRemainingSec(remaining);
+          qmSearchingRef.current = true;
+          setQmSearching(true);
+
+          qmTimerRef.current = window.setInterval(() => {
+            if (qmGenerationRef.current !== gen || onlineRoomRef.current) {
+              stopQuickMatchTimer();
+              return;
+            }
+            remaining -= 1;
+            if (remaining > 0) {
+              setQmRemainingSec(remaining);
+              return;
+            }
+
+            // Countdown reached 0: cancel queue and auto-create a Public Room
+            setQmRemainingSec(0);
+            stopQuickMatchTimer();
+            setMpBusy(true);
+            void (async () => {
+              try {
+                await partyRealtime.cancelQuickMatch();
+                if (qmGenerationRef.current !== gen || onlineRoomRef.current) {
+                  return;
+                }
+                const createAck = await partyRealtime.createRoom({
+                  playerName: qmNicknameRef.current,
+                  characterId: selectedCharRef.current,
+                  isPublic: true,
+                  boardId: 'starlight-campus',
+                  maxTurns: 10,
+                });
+                if (qmGenerationRef.current !== gen) {
+                  return;
+                }
+                if (!createAck.ok || !createAck.room) {
+                  setMpError(mapRealtimeError(createAck.error, localeRef.current));
+                  return;
+                }
+                setOnlineRoom(createAck.room);
+                if (typeof createAck.seatIndex === 'number') {
+                  setMySeatIndex(createAck.seatIndex);
+                } else {
+                  setMySeatIndex(0);
+                }
+                setMpSocketId(partyRealtime.getSocketId());
+                setMpInfo({
+                  text: UI_STRINGS[localeRef.current].mpQmAutoCreatedToast,
+                  tone: 'info',
+                });
+              } catch (err) {
+                if (qmGenerationRef.current === gen && !onlineRoomRef.current) {
+                  setMpError(mapRealtimeError(err, localeRef.current));
+                }
+              } finally {
+                setMpBusy(false);
+              }
+            })();
+          }, 1000);
+          return;
+        }
+        setMpError(mapRealtimeError(ack.error, locale));
       } catch (err) {
         setMpError(mapRealtimeError(err, locale));
       } finally {
         setMpBusy(false);
       }
     },
-    [locale, save.selectedCharacter],
+    [locale, save.selectedCharacter, stopQuickMatchTimer],
+  );
+
+  const handleMpToggleVisibility = useCallback(
+    async (nextIsPublic: boolean) => {
+      setMpBusy(true);
+      setMpError(null);
+      try {
+        const ack = await partyRealtime.setVisibility(nextIsPublic);
+        if (ack.ok && ack.room) {
+          setOnlineRoom(ack.room);
+        } else if (!ack.ok) {
+          setMpError(mapRealtimeError(ack.error, locale));
+        }
+      } catch (err) {
+        setMpError(mapRealtimeError(err, locale));
+      } finally {
+        setMpBusy(false);
+      }
+    },
+    [locale],
+  );
+
+  const handleMpKickPlayer = useCallback(
+    async (targetSocketId: string | null, seatIndex: number) => {
+      setMpBusy(true);
+      setMpError(null);
+      try {
+        const ack = await partyRealtime.kickPlayer({ targetSocketId, seatIndex });
+        if (ack.ok && ack.room) {
+          setOnlineRoom(ack.room);
+        } else if (!ack.ok) {
+          setMpError(mapRealtimeError(ack.error, locale));
+        }
+      } catch (err) {
+        setMpError(mapRealtimeError(err, locale));
+      } finally {
+        setMpBusy(false);
+      }
+    },
+    [locale],
   );
 
   const handleMpToggleReady = useCallback(
@@ -876,11 +1103,17 @@ export const App: React.FC = () => {
   }, [locale]);
 
   const handleMpLeaveRoom = useCallback(() => {
+    if (qmSearchingRef.current) {
+      qmGenerationRef.current += 1;
+      stopQuickMatchTimer();
+      void partyRealtime.cancelQuickMatch();
+    }
     void partyRealtime.leaveRoom();
     setOnlineRoom(null);
     setMySeatIndex(null);
     setMpError(null);
-  }, []);
+    setMpInfo(null);
+  }, [stopQuickMatchTimer]);
 
   // Record career stats once when match reaches game_over
   useEffect(() => {
@@ -1296,17 +1529,31 @@ export const App: React.FC = () => {
             mySeatIndex={mySeatIndex}
             busy={mpBusy}
             errorText={mpError}
+            infoText={mpInfo?.text ?? null}
+            infoTone={mpInfo?.tone ?? 'info'}
+            qmSearching={qmSearching}
+            qmRemainingSec={qmRemainingSec}
+            qmTotalSec={qmTotalSec}
             onChangePlayerName={handleChangePlayerName}
             onSelectCharacter={handleMpSelectCharacter}
             onCreateRoom={handleMpCreateRoom}
             onJoinRoom={handleMpJoinRoom}
             onQuickMatch={handleMpQuickMatch}
+            onCancelQuickMatch={handleMpCancelQuickMatch}
+            onToggleVisibility={handleMpToggleVisibility}
+            onKickPlayer={handleMpKickPlayer}
             onToggleReady={handleMpToggleReady}
             onStartMatch={handleMpStartMatch}
             onLeaveRoom={handleMpLeaveRoom}
             onFallbackSolo={startSoloMatch}
             onClearError={() => setMpError(null)}
-            onClose={() => setShowMultiplayer(false)}
+            onClearInfo={() => setMpInfo(null)}
+            onClose={() => {
+              if (qmSearchingRef.current) {
+                handleMpCancelQuickMatch();
+              }
+              setShowMultiplayer(false);
+            }}
           />
         )}
         {showRules && (
