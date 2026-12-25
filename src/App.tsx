@@ -16,14 +16,24 @@ import type {
   CutInEvent,
   GameState,
   Locale,
+  MapId,
+  MatchSettings,
+  MiniGameKind,
+  PlayerState,
+  SkinId,
 } from '../shared/types';
 import { UI_STRINGS, fmt, pickText } from './i18n/translations';
 import { probeV2ArtPack } from './systems/artAssets';
 import { partyAudio } from './systems/audio';
 import {
+  computeStarCoinReward,
+  equipSkin,
+  getEquippedSkin,
   loadLocalSave,
+  purchaseSkin,
   recordMatchResult,
   saveLocalSave,
+  type MatchRecord,
   type PartySaveData,
 } from './systems/saveManager';
 import { LobbyScreen } from './components/LobbyScreen';
@@ -40,9 +50,21 @@ import { VictoryModal } from './components/VictoryModal';
 import { RulesModal } from './components/RulesModal';
 import { CloudSaveModal } from './components/CloudSaveModal';
 import { MultiplayerModal } from './components/MultiplayerModal';
+import { AiOpponentsModal } from './components/AiOpponentsModal';
+import { MatchSettingsModal } from './components/MatchSettingsModal';
+import { SkinShopModal } from './components/SkinShopModal';
+import {
+  ProfileHistoryModal,
+  type InspectableProfile,
+} from './components/ProfileHistoryModal';
+import { MiniGameModal } from './components/MiniGameModal';
+import { ConfirmModal } from './components/ConfirmModal';
+import { MobileSettingsModal } from './components/MobileSettingsModal';
+import { ChatBox, type ChatEntry } from './components/ChatBox';
 import {
   partyRealtime,
   sanitizeCharacterId,
+  type ProfileSharePayload,
   type RealtimeConnectionState,
   type RealtimeRoom,
 } from './net/partyRealtime';
@@ -72,7 +94,10 @@ declare global {
       triggerRoulette: () => void;
       triggerFortune: () => void;
       triggerGiftBox: () => void;
+      triggerMiniGame: (kind?: MiniGameKind) => void;
       triggerCutIn: (kind?: CutInEvent['kind']) => void;
+      setMapId: (mapId: MapId) => void;
+      grantStarCoins: (amount: number) => void;
       panCamera: (dx: number, dz: number) => void;
       zoomCamera: (delta: number) => void;
       recenterCamera: () => void;
@@ -101,28 +126,40 @@ function getQuickMatchTimeoutSec(): number {
   return 60;
 }
 
-function buildSoloMatch(selectedCharacter: CharacterId, locale: Locale): GameState {
+function buildSoloMatch(
+  selectedCharacter: CharacterId,
+  aiOpponents: [CharacterId, CharacterId, CharacterId],
+  settings: MatchSettings,
+  equippedSkins: Partial<Record<CharacterId, SkinId>>,
+  locale: Locale,
+): GameState {
   const humanDef = getCharacterDef(selectedCharacter);
-  const rivals = CHARACTER_LIST.filter((c) => c.id !== selectedCharacter).slice(0, 3);
   return createInitialGameState({
     seed: Date.now() & 0x7fffffff,
     roomCode: 'SOLO',
     maxTurns: 30,
+    mapId: settings.mapId,
+    settings,
     players: [
       {
         id: HUMAN_PLAYER_ID,
         name: pickText(humanDef.name, locale),
         characterId: selectedCharacter,
+        skinId: equippedSkins[selectedCharacter] ?? 'default',
         isAi: false,
         connected: true,
       },
-      ...rivals.map((r, idx) => ({
-        id: `ai-${idx + 2}`,
-        name: pickText(r.name, locale),
-        characterId: r.id,
-        isAi: true,
-        connected: true,
-      })),
+      ...aiOpponents.map((charId, idx) => {
+        const def = getCharacterDef(charId);
+        return {
+          id: `ai-${idx + 2}`,
+          name: pickText(def.name, locale),
+          characterId: charId,
+          skinId: equippedSkins[charId] ?? 'default',
+          isAi: true,
+          connected: true,
+        };
+      }),
     ],
   });
 }
@@ -130,6 +167,9 @@ function buildSoloMatch(selectedCharacter: CharacterId, locale: Locale): GameSta
 function buildOnlineMatch(
   room: RealtimeRoom,
   seed: number,
+  settings: MatchSettings,
+  mySeatIndex: number | null,
+  mySkinId: SkinId,
   locale: Locale,
 ): GameState {
   const takenByHumans = new Set<CharacterId>();
@@ -153,6 +193,7 @@ function buildOnlineMatch(
         id: `seat-${seatIndex + 1}`,
         name: seat.name.trim() || pickText(def.name, locale),
         characterId: charId,
+        skinId: seatIndex === mySeatIndex ? mySkinId : 'default',
         isAi: false,
         connected: true,
       };
@@ -166,6 +207,7 @@ function buildOnlineMatch(
       id: `seat-${seatIndex + 1}`,
       name: pickText(aiDef.name, locale),
       characterId: aiCharId,
+      skinId: 'default' as SkinId,
       isAi: true,
       connected: true,
     };
@@ -175,6 +217,8 @@ function buildOnlineMatch(
     seed,
     roomCode: room.code,
     maxTurns: 30,
+    mapId: settings.mapId,
+    settings,
     players,
   });
 }
@@ -208,6 +252,18 @@ export const App: React.FC = () => {
   const [showRules, setShowRules] = useState(false);
   const [showCloudSave, setShowCloudSave] = useState(false);
   const [showMultiplayer, setShowMultiplayer] = useState(false);
+  const [showAiOpponents, setShowAiOpponents] = useState(false);
+  const [showMatchSettings, setShowMatchSettings] = useState(false);
+  const [showSkinShop, setShowSkinShop] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [inspectedProfile, setInspectedProfile] = useState<InspectableProfile | null>(null);
+  const [showConfirmExit, setShowConfirmExit] = useState(false);
+  const [showMobileSettings, setShowMobileSettings] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [pausedByName, setPausedByName] = useState<string>('');
+  const [chatMessages, setChatMessages] = useState<ChatEntry[]>([]);
+  const [remoteProfiles, setRemoteProfiles] = useState<Record<string, ProfileSharePayload>>({});
+  const [turnTimeLeft, setTurnTimeLeft] = useState<number>(30);
   const [mpConnState, setMpConnState] =
     useState<RealtimeConnectionState>('disconnected');
   const [mpPingMs, setMpPingMs] = useState<number | null>(null);
@@ -274,6 +330,10 @@ export const App: React.FC = () => {
   const qmNicknameRef = useRef<string>('');
   const selectedCharRef = useRef<CharacterId>(save.selectedCharacter);
   selectedCharRef.current = save.selectedCharacter;
+  const saveRef = useRef<PartySaveData>(save);
+  saveRef.current = save;
+  const mySeatIndexRef = useRef<number | null>(mySeatIndex);
+  mySeatIndexRef.current = mySeatIndex;
 
   const stopQuickMatchTimer = useCallback(() => {
     if (qmTimerRef.current !== null) {
@@ -289,6 +349,7 @@ export const App: React.FC = () => {
   localeRef.current = locale;
   const speed: 1 | 2 = save.speed;
   const muted: boolean = save.muted;
+  const fxMuted: boolean = save.fxMuted;
   const t = UI_STRINGS[locale];
 
   const showTransientNotice = useCallback((msg: string) => {
@@ -319,6 +380,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     partyAudio.setMuted(muted);
   }, [muted]);
+
+  useEffect(() => {
+    partyAudio.setFxMuted(fxMuted);
+  }, [fxMuted]);
 
   // Manage BGM track cleanly: lobby -> board -> boss during combat or Boss presence!
   const hasBossAlive = Boolean(gameState?.mobs.some((m) => m.isBoss));
@@ -353,17 +418,31 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [gameState?.lastCutIn, gameState?.phase, gameState?.pendingDuel?.attackerId, myPlayerId, speed]);
 
-  // Bind Spacebar to recenter the 3D camera during gameplay!
+  // Bind Spacebar to recenter the 3D camera & Host `P` key to pause/resume in Multiplayer!
   useEffect(() => {
     if (screen !== 'game') return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'button') return;
-      e.preventDefault();
-      cameraApiRef.current?.recenter();
-      setRecenterSeq((n) => n + 1);
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        cameraApiRef.current?.recenter();
+        setRecenterSeq((n) => n + 1);
+      } else if (e.code === 'KeyP' && isOnlineHostRef.current) {
+        e.preventDefault();
+        setIsPaused((prev) => {
+          const next = !prev;
+          const hostName =
+            saveRef.current.playerName?.trim() ||
+            pickText(getCharacterDef(selectedCharRef.current).name, localeRef.current);
+          setPausedByName(hostName);
+          partyAudio.playSfx('pause');
+          partyRealtime.emitPauseToggle(next, hostName);
+          return next;
+        });
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -392,6 +471,18 @@ export const App: React.FC = () => {
   const handleToggleMute = () => {
     partyAudio.unlock();
     updateSave((prev) => ({ ...prev, muted: !prev.muted }));
+  };
+
+  const handleToggleFxMute = () => {
+    partyAudio.unlock();
+    updateSave((prev) => {
+      const nextMuted = !prev.fxMuted;
+      if (!nextMuted) {
+        partyAudio.setFxMuted(false);
+        partyAudio.playSfx('click');
+      }
+      return { ...prev, fxMuted: nextMuted };
+    });
   };
 
   const handleSetSpeed = useCallback(
@@ -428,10 +519,25 @@ export const App: React.FC = () => {
     lastCutInSeqRef.current = 0;
     setActiveBannerCutIn(null);
     setPicker(null);
-    const fresh = buildSoloMatch(save.selectedCharacter, save.locale);
+    setIsPaused(false);
+    setChatMessages([]);
+    const fresh = buildSoloMatch(
+      save.selectedCharacter,
+      save.aiOpponents,
+      save.matchSettings,
+      save.equippedSkins,
+      save.locale,
+    );
     setGameState(fresh);
     setScreen('game');
-  }, [save.locale, save.selectedCharacter, stopQuickMatchTimer]);
+  }, [
+    save.aiOpponents,
+    save.equippedSkins,
+    save.locale,
+    save.matchSettings,
+    save.selectedCharacter,
+    stopQuickMatchTimer,
+  ]);
 
   const executeLocalAction = useCallback(
     (action: ClientAction, explicitActorId?: string) => {
@@ -459,7 +565,7 @@ export const App: React.FC = () => {
         } else if (action.type === 'respond_levelup' && action.accept) {
           partyAudio.playSfx('levelup');
         } else if (action.type === 'combat_attacker_roll') {
-          partyAudio.playSfx('clash');
+          partyAudio.playSfx('attack');
         } else if (action.type === 'combat_defender_respond') {
           partyAudio.playSfx(action.action === 'evade' ? 'evade' : 'clash');
         }
@@ -472,10 +578,16 @@ export const App: React.FC = () => {
         }
         if (
           next.activeCombat?.step === 'resolved' &&
-          prev.activeCombat?.step !== 'resolved' &&
-          next.activeCombat.koVictimId
+          prev.activeCombat?.step !== 'resolved'
         ) {
-          partyAudio.playSfx('ko');
+          if (next.activeCombat.koVictimId) {
+            partyAudio.playSfx('ko');
+          } else if (next.activeCombat.damageToDefender > 0) {
+            partyAudio.playSfx('damage');
+          }
+        }
+        if (next.phase === 'minigame' && prev.phase !== 'minigame') {
+          partyAudio.playSfx('event');
         }
         if (next.phase === 'game_over') {
           partyAudio.playSfx('victory');
@@ -660,9 +772,39 @@ export const App: React.FC = () => {
         setPicker(null);
         setShowMultiplayer(false);
         setMpError(null);
-        const fresh = buildOnlineMatch(room, seed, localeRef.current);
+        setIsPaused(false);
+        setChatMessages([]);
+        const mySeat = sid ? room.seats.find((s) => s.socketId === sid) : undefined;
+        const resolvedSeatIdx = mySeat ? mySeat.seatIndex : mySeatIndexRef.current;
+        const mySkin = getEquippedSkin(saveRef.current, selectedCharRef.current);
+        const fresh = buildOnlineMatch(
+          room,
+          seed,
+          saveRef.current.matchSettings,
+          resolvedSeatIdx,
+          mySkin,
+          localeRef.current,
+        );
         setGameState(fresh);
         setScreen('game');
+
+        // Share public profile summary with peers so everyone can inspect profiles & history in-game!
+        if (resolvedSeatIdx !== null) {
+          const myPid = `seat-${resolvedSeatIdx + 1}`;
+          partyRealtime.emitProfileShare({
+            playerId: myPid,
+            name:
+              saveRef.current.playerName?.trim() ||
+              pickText(getCharacterDef(selectedCharRef.current).name, localeRef.current),
+            characterId: selectedCharRef.current,
+            skinId: mySkin,
+            matchesPlayed: saveRef.current.career.matchesPlayed,
+            wins: saveRef.current.career.wins,
+            totalCoinsEarned: saveRef.current.career.totalCoinsEarned,
+            totalDuelsWon: saveRef.current.career.totalDuelsWon,
+            recentMatches: saveRef.current.matchHistory.slice(0, 8),
+          });
+        }
 
         // Host broadcasts initial authoritative snapshot immediately
         if (sid && room.hostId === sid) {
@@ -748,6 +890,37 @@ export const App: React.FC = () => {
           stateRef.current,
           activeBannerCutInRef.current,
         );
+      },
+      onChatMessage: (payload) => {
+        partyAudio.playSfx('chat');
+        setChatMessages((prev) => [
+          ...prev.slice(-39),
+          {
+            id: payload.id || `chat-${payload.ts}-${Math.random()}`,
+            senderName: payload.senderName,
+            senderCharId: payload.senderCharId,
+            text: payload.text,
+            ts: payload.ts || Date.now(),
+          },
+        ]);
+      },
+      onPauseToggle: (payload) => {
+        partyAudio.playSfx('pause');
+        setIsPaused(payload.paused);
+        setPausedByName(payload.byName || 'Host');
+      },
+      onProfileShare: (payload) => {
+        setRemoteProfiles((prev) => ({
+          ...prev,
+          [payload.playerId]: payload,
+        }));
+      },
+      onRoomSettings: (payload) => {
+        setSave((prev) => {
+          const next = { ...prev, matchSettings: payload.settings };
+          saveLocalSave(next);
+          return next;
+        });
       },
       onError: (errMsg) => {
         setMpError(mapRealtimeError(errMsg, localeRef.current));
@@ -1115,13 +1288,50 @@ export const App: React.FC = () => {
     setMpInfo(null);
   }, [stopQuickMatchTimer]);
 
-  // Record career stats once when match reaches game_over
+  // Record career stats + full MatchRecord (solo & multiplayer — all players get the record!)
   useEffect(() => {
     if (!gameState || gameState.phase !== 'game_over') return;
     if (recordedMatchRef.current === gameState.seed) return;
     recordedMatchRef.current = gameState.seed;
     const human = gameState.players.find((p) => p.id === myPlayerId);
     if (!human) return;
+
+    const rankings = gameState.rankings.length > 0
+      ? gameState.rankings
+      : gameState.players.map((p) => p.id);
+    const myPlacement = Math.max(1, rankings.indexOf(human.id) + 1);
+    const starCoinsAwarded = computeStarCoinReward(
+      myPlacement,
+      human.stats.coinsEarned,
+      human.stats.duelsWon,
+    );
+
+    const matchRecord: MatchRecord = {
+      id: `match-${gameState.seed}-${gameState.turn}`,
+      timestamp: Date.now(),
+      mode: isOnline ? 'online' : 'solo',
+      mapId: gameState.mapId,
+      roomCode: gameState.roomCode,
+      turns: gameState.turn,
+      winnerId: gameState.winnerId,
+      myPlayerId: human.id,
+      myPlacement,
+      starCoinsAwarded,
+      players: gameState.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        characterId: p.characterId,
+        skinId: p.skinId ?? 'default',
+        isAi: p.isAi,
+        level: p.level,
+        coins: p.coins,
+        duelsWon: p.stats.duelsWon,
+        koCount: p.stats.koCount,
+        bossHits: p.stats.bossHits,
+        placement: Math.max(1, rankings.indexOf(p.id) + 1),
+      })),
+    };
+
     setSave((prev) =>
       recordMatchResult(prev, {
         characterId: human.characterId,
@@ -1129,9 +1339,122 @@ export const App: React.FC = () => {
         coinsEarned: human.stats.coinsEarned,
         duelsWon: human.stats.duelsWon,
         bossHits: human.stats.bossHits,
+        matchRecord,
       }),
     );
-  }, [gameState, myPlayerId]);
+  }, [gameState, isOnline, myPlayerId]);
+
+  // 30-second action countdown per human turn / decision (auto-picks default action on 0!)
+  const isHumanDecisionActive = Boolean(
+    screen === 'game' &&
+      gameState &&
+      !isPaused &&
+      gameState.phase !== 'game_over' &&
+      gameState.phase !== 'moving' &&
+      getActorPlayerIdForPhase(gameState) === myPlayerId &&
+      !(gameState.phase === 'roulette' && gameState.pendingRoulette?.spun) &&
+      !(
+        gameState.phase === 'fortune' &&
+        (gameState.pendingFortune?.chosenIndex === 0 ||
+          gameState.pendingFortune?.chosenIndex === 1)
+      ) &&
+      !(gameState.phase === 'gift_box') &&
+      !(
+        gameState.phase === 'minigame' &&
+        gameState.pendingMiniGame?.outcome !== 'pending'
+      ) &&
+      !(
+        gameState.phase === 'combat' &&
+        gameState.activeCombat?.step === 'resolved'
+      ),
+  );
+
+  useEffect(() => {
+    if (!isHumanDecisionActive || !gameState) {
+      setTurnTimeLeft(30);
+      return undefined;
+    }
+    setTurnTimeLeft(30);
+    let remaining = 30;
+    const timer = window.setInterval(() => {
+      remaining -= 1;
+      setTurnTimeLeft(Math.max(0, remaining));
+      if (remaining > 0 && remaining <= 5) {
+        partyAudio.playSfx('countdown_tick');
+      }
+      if (remaining <= 0) {
+        window.clearInterval(timer);
+        const st = stateRef.current;
+        if (!st || st.phase === 'game_over') return;
+        const pid = myPlayerIdRef.current;
+        if (getActorPlayerIdForPhase(st) !== pid) return;
+        // Auto-pick safe default action when 30s expires
+        switch (st.phase) {
+          case 'turn_start':
+            dispatchGameAction({ type: 'roll_move' }, pid);
+            break;
+          case 'recovery_roll':
+            dispatchGameAction({ type: 'roll_recovery' }, pid);
+            break;
+          case 'choose_branch':
+            if (st.pendingBranch?.options[0] !== undefined) {
+              dispatchGameAction(
+                { type: 'choose_branch', nextTileId: st.pendingBranch.options[0] },
+                pid,
+              );
+            }
+            break;
+          case 'prompt_levelup':
+            dispatchGameAction({ type: 'respond_levelup', accept: true }, pid);
+            break;
+          case 'prompt_duel':
+            dispatchGameAction({ type: 'respond_duel', accept: false }, pid);
+            break;
+          case 'choose_shop':
+            dispatchGameAction({ type: 'shop_close' }, pid);
+            break;
+          case 'roulette':
+            dispatchGameAction({ type: 'spin_roulette' }, pid);
+            break;
+          case 'fortune':
+            dispatchGameAction({ type: 'choose_fortune', optionIndex: 0 }, pid);
+            break;
+          case 'minigame':
+            if (st.pendingMiniGame?.kind === 'rps') {
+              dispatchGameAction({ type: 'minigame_move', rpsChoice: 'rock' }, pid);
+            } else {
+              const emptyIdx =
+                st.pendingMiniGame?.board?.findIndex((c) => c === null) ?? 0;
+              dispatchGameAction(
+                { type: 'minigame_move', cellIndex: Math.max(0, emptyIdx) },
+                pid,
+              );
+            }
+            break;
+          case 'combat':
+            if (st.activeCombat?.step === 'attacker_card') {
+              dispatchGameAction({ type: 'combat_attacker_roll' }, pid);
+            } else if (st.activeCombat?.step === 'defender_choice') {
+              dispatchGameAction(
+                { type: 'combat_defender_respond', action: 'defend' },
+                pid,
+              );
+            }
+            break;
+          default:
+            break;
+        }
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    isHumanDecisionActive,
+    gameState?.turn,
+    gameState?.phase,
+    gameState?.actionSeq,
+    dispatchGameAction,
+    gameState,
+  ]);
 
   // Step-by-step movement animation loop AND AI automatic turn execution loop
   // (Runs in Solo mode AND on Authoritative Online Host; Guests render synced state!)
@@ -1139,6 +1462,7 @@ export const App: React.FC = () => {
     if (
       screen !== 'game' ||
       !gameState ||
+      isPaused ||
       gameState.phase === 'game_over' ||
       isOnlineGuest
     ) {
@@ -1193,7 +1517,7 @@ export const App: React.FC = () => {
           : speed === 2
             ? 320
             : 600;
-      } else if (gameState.phase === 'fortune' || gameState.phase === 'gift_box') {
+      } else if (gameState.phase === 'fortune' || gameState.phase === 'gift_box' || gameState.phase === 'minigame') {
         delay = speed === 2 ? 700 : 1250;
       }
 
@@ -1209,7 +1533,7 @@ export const App: React.FC = () => {
     }
 
     return undefined;
-  }, [screen, gameState, speed, isOnlineGuest, executeLocalAction]);
+  }, [screen, gameState, isPaused, speed, isOnlineGuest, executeLocalAction]);
 
   // Clear inline card/skill picker whenever phase leaves turn_start
   useEffect(() => {
@@ -1405,6 +1729,43 @@ export const App: React.FC = () => {
           return clone;
         });
       },
+      triggerMiniGame: (kind: MiniGameKind = 'rps') => {
+        setGameState((prev) => {
+          if (!prev) return prev;
+          const clone: GameState = JSON.parse(JSON.stringify(prev));
+          const human = clone.players.find((p) => p.id === myPlayerIdRef.current) ?? clone.players[0];
+          const oppChar = CHARACTER_LIST.find((c) => c.id !== human.characterId) ?? CHARACTER_LIST[1];
+          clone.phase = 'minigame';
+          clone.pendingMiniGame = {
+            playerId: human.id,
+            tileId: human.tileId,
+            kind,
+            opponentName: oppChar.name,
+            opponentCharacterId: oppChar.id,
+            playerRps: null,
+            opponentRps: null,
+            board: kind === 'ooxx' ? Array(9).fill(null) : undefined,
+            outcome: 'pending',
+            coinsDelta: 0,
+            cardsRewarded: 0,
+            summary: null,
+          };
+          return clone;
+        });
+      },
+      setMapId: (mapId: MapId) => {
+        setGameState((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            mapId,
+            settings: { ...prev.settings, mapId },
+          };
+        });
+      },
+      grantStarCoins: (amount: number) => {
+        updateSave((prev) => ({ ...prev, starCoins: prev.starCoins + amount }));
+      },
       triggerCutIn: (kind: CutInEvent['kind'] = 'skill') => {
         const curr = stateRef.current;
         if (!curr) return;
@@ -1488,8 +1849,96 @@ export const App: React.FC = () => {
     setPicker(null);
     setActiveBannerCutIn(null);
     setMpNotice(null);
+    setShowConfirmExit(false);
+    setIsPaused(false);
     setGameState(null);
     setScreen('lobby');
+  };
+
+  const handleChangeMatchSettings = (next: MatchSettings) => {
+    updateSave((prev) => ({ ...prev, matchSettings: next }));
+    if (onlineRoomRef.current && isOnlineHostRef.current) {
+      partyRealtime.emitRoomSettings(next);
+    }
+  };
+
+  const buildSelfProfile = (): InspectableProfile => ({
+    name:
+      save.playerName?.trim() ||
+      pickText(getCharacterDef(save.selectedCharacter).name, locale),
+    characterId: save.selectedCharacter,
+    skinId: getEquippedSkin(save, save.selectedCharacter),
+    isAi: false,
+    matchesPlayed: save.career.matchesPlayed,
+    wins: save.career.wins,
+    totalCoinsEarned: save.career.totalCoinsEarned,
+    totalDuelsWon: save.career.totalDuelsWon,
+    recentMatches: save.matchHistory,
+  });
+
+  const handleInspectPlayer = (p: PlayerState) => {
+    partyAudio.playSfx('click');
+    if (p.id === myPlayerId) {
+      setInspectedProfile(buildSelfProfile());
+      return;
+    }
+    const remote = remoteProfiles[p.id];
+    if (remote) {
+      setInspectedProfile({
+        name: remote.name,
+        characterId: remote.characterId,
+        skinId: remote.skinId,
+        isAi: false,
+        matchesPlayed: remote.matchesPlayed,
+        wins: remote.wins,
+        totalCoinsEarned: remote.totalCoinsEarned,
+        totalDuelsWon: remote.totalDuelsWon,
+        recentMatches: remote.recentMatches,
+      });
+      return;
+    }
+    // Synthesize profile from shared local match history involving this character/player
+    const related = save.matchHistory.filter((m) =>
+      m.players.some((mp) => mp.characterId === p.characterId || mp.name === p.name),
+    );
+    const wins = related.filter((m) =>
+      m.players.some(
+        (mp) =>
+          (mp.characterId === p.characterId || mp.name === p.name) && mp.placement === 1,
+      ),
+    ).length;
+    setInspectedProfile({
+      name: p.name,
+      characterId: p.characterId,
+      skinId: p.skinId ?? 'default',
+      isAi: p.isAi,
+      matchesPlayed: related.length,
+      wins,
+      totalCoinsEarned: p.stats.coinsEarned,
+      totalDuelsWon: p.stats.duelsWon,
+      recentMatches: related,
+    });
+  };
+
+  const handleSendChat = (text: string) => {
+    const me = gameState?.players.find((p) => p.id === myPlayerId);
+    const senderName =
+      me?.name ||
+      save.playerName?.trim() ||
+      pickText(getCharacterDef(save.selectedCharacter).name, locale);
+    const senderCharId = me?.characterId ?? save.selectedCharacter;
+    const msg: ChatEntry = {
+      id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      senderName,
+      senderCharId,
+      text,
+      ts: Date.now(),
+    };
+    setChatMessages((prev) => [...prev.slice(-39), msg]);
+    partyAudio.playSfx('chat');
+    if (isOnline) {
+      partyRealtime.emitChat(msg);
+    }
   };
 
   if (screen === 'lobby' || !gameState) {
@@ -1500,11 +1949,32 @@ export const App: React.FC = () => {
           selectedCharacter={save.selectedCharacter}
           save={save}
           muted={muted}
+          fxMuted={fxMuted}
           v2ArtRevision={v2ArtRevision}
           onChangeLocale={handleChangeLocale}
           onSelectCharacter={handleSelectCharacter}
           onStartSolo={startSoloMatch}
           onOpenMultiplayer={handleOpenMultiplayer}
+          onOpenAiOpponents={() => {
+            partyAudio.unlock();
+            partyAudio.playSfx('click');
+            setShowAiOpponents(true);
+          }}
+          onOpenMatchSettings={() => {
+            partyAudio.unlock();
+            partyAudio.playSfx('click');
+            setShowMatchSettings(true);
+          }}
+          onOpenSkinShop={() => {
+            partyAudio.unlock();
+            partyAudio.playSfx('click');
+            setShowSkinShop(true);
+          }}
+          onOpenHistory={() => {
+            partyAudio.unlock();
+            partyAudio.playSfx('click');
+            setShowHistory(true);
+          }}
           onOpenRules={() => {
             partyAudio.unlock();
             partyAudio.playSfx('click');
@@ -1516,7 +1986,49 @@ export const App: React.FC = () => {
             setShowCloudSave(true);
           }}
           onToggleMute={handleToggleMute}
+          onToggleFxMute={handleToggleFxMute}
         />
+        {showAiOpponents && (
+          <AiOpponentsModal
+            locale={locale}
+            selectedCharacter={save.selectedCharacter}
+            aiOpponents={save.aiOpponents}
+            onChangeOpponents={(next) =>
+              updateSave((prev) => ({ ...prev, aiOpponents: next }))
+            }
+            onClose={() => setShowAiOpponents(false)}
+          />
+        )}
+        {showMatchSettings && (
+          <MatchSettingsModal
+            locale={locale}
+            settings={save.matchSettings}
+            onChange={handleChangeMatchSettings}
+            onClose={() => setShowMatchSettings(false)}
+          />
+        )}
+        {showSkinShop && (
+          <SkinShopModal
+            locale={locale}
+            save={save}
+            initialCharacter={save.selectedCharacter}
+            onBuySkin={(charId, skinId, price) =>
+              setSave((prev) => purchaseSkin(prev, charId, skinId, price))
+            }
+            onEquipSkin={(charId, skinId) =>
+              setSave((prev) => equipSkin(prev, charId, skinId))
+            }
+            onClose={() => setShowSkinShop(false)}
+          />
+        )}
+        {showHistory && (
+          <ProfileHistoryModal
+            locale={locale}
+            profile={buildSelfProfile()}
+            isSelf
+            onClose={() => setShowHistory(false)}
+          />
+        )}
         {showMultiplayer && (
           <MultiplayerModal
             locale={locale}
@@ -1534,6 +2046,8 @@ export const App: React.FC = () => {
             qmSearching={qmSearching}
             qmRemainingSec={qmRemainingSec}
             qmTotalSec={qmTotalSec}
+            matchSettings={save.matchSettings}
+            onChangeMatchSettings={handleChangeMatchSettings}
             onChangePlayerName={handleChangePlayerName}
             onSelectCharacter={handleMpSelectCharacter}
             onCreateRoom={handleMpCreateRoom}
@@ -1584,7 +2098,9 @@ export const App: React.FC = () => {
   const bossTarget = bossMob?.targetPlayerId
     ? gameState.players.find((p) => p.id === bossMob.targetPlayerId)
     : undefined;
-  const turnsUntilBoss = Math.max(0, 10 - gameState.turn);
+  const turnsUntilBoss = gameState.settings.bossEnabled
+    ? Math.max(0, 10 - gameState.turn)
+    : 0;
 
   const recentLogs = gameState.log.slice(-3).reverse();
   const roundPadded = String(gameState.turn).padStart(2, '0');
@@ -1702,9 +2218,41 @@ export const App: React.FC = () => {
 
         {/* Top-Right: Compact Floating Pop Utility Pills */}
         <div className="pop-top-right">
+          {isHumanDecisionActive && (
+            <div
+              className={`pop-turn-timer ${turnTimeLeft <= 5 ? 'urgent' : turnTimeLeft <= 10 ? 'warn' : ''}`}
+              data-testid="turn-countdown"
+            >
+              ⏱ {turnTimeLeft}s
+            </div>
+          )}
+
+          {isOnline && isOnlineHost && (
+            <button
+              type="button"
+              className="pop-util-pill desktop-only-pill"
+              onClick={() => {
+                setIsPaused((prev) => {
+                  const next = !prev;
+                  const hostName =
+                    save.playerName?.trim() ||
+                    pickText(getCharacterDef(save.selectedCharacter).name, locale);
+                  setPausedByName(hostName);
+                  partyAudio.playSfx('pause');
+                  partyRealtime.emitPauseToggle(next, hostName);
+                  return next;
+                });
+              }}
+              data-testid="host-pause-btn"
+              title={t.pauseHintHost}
+            >
+              {isPaused ? '▶' : '⏸'} P
+            </button>
+          )}
+
           <button
             type="button"
-            className={`pop-util-pill ${speed === 2 ? 'active' : ''}`}
+            className={`pop-util-pill desktop-only-pill ${speed === 2 ? 'active' : ''}`}
             onClick={() => handleSetSpeed(speed === 1 ? 2 : 1)}
             data-testid={speed === 1 ? 'speed-1x-btn' : 'speed-2x-btn'}
             title={t.speedLabel}
@@ -1732,7 +2280,7 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            className="pop-util-pill"
+            className="pop-util-pill desktop-only-pill"
             onClick={handleRecenterCamera}
             title={t.recenterBtn}
             aria-label={t.recenterBtn}
@@ -1743,24 +2291,53 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            className="pop-util-pill"
+            className="pop-util-pill desktop-only-pill"
             onClick={handleToggleMute}
             title={muted ? t.soundOff : t.soundOn}
             aria-label={muted ? t.soundOff : t.soundOn}
             data-testid="topbar-mute-btn"
           >
-            {muted ? '🔇' : '🔊'}
+            {muted ? '🔇' : '🎵'}
           </button>
 
           <button
             type="button"
-            className="pop-util-pill"
-            onClick={handleBackToLobby}
+            className={`pop-util-pill desktop-only-pill ${fxMuted ? 'muted-fx' : ''}`}
+            onClick={handleToggleFxMute}
+            title={fxMuted ? t.fxOff : t.fxOn}
+            aria-label={fxMuted ? t.fxOff : t.fxOn}
+            data-testid="topbar-fx-mute-btn"
+          >
+            {fxMuted ? '🔕' : '🔊'}
+          </button>
+
+          <button
+            type="button"
+            className="pop-util-pill desktop-only-pill"
+            onClick={() => {
+              partyAudio.playSfx('click');
+              setShowConfirmExit(true);
+            }}
             title={t.backToLobby}
             aria-label={t.backToLobby}
             data-testid="topbar-lobby-btn"
           >
             🏠<span className="mobile-hide-label"> {t.backToLobby}</span>
+          </button>
+
+          {/* Mobile Gear Icon Popup Trigger (hidden on Desktop) */}
+          <button
+            type="button"
+            className="pop-util-pill mobile-gear-btn"
+            onClick={() => {
+              partyAudio.playSfx('click');
+              setShowMobileSettings(true);
+            }}
+            title={t.settingsTitle}
+            aria-label={t.settingsTitle}
+            data-testid="mobile-gear-btn"
+          >
+            ⚙️
           </button>
         </div>
       </header>
@@ -1780,7 +2357,17 @@ export const App: React.FC = () => {
         isOnline={isOnline}
         locale={locale}
         v2ArtRevision={v2ArtRevision}
+        onInspectPlayer={handleInspectPlayer}
       />
+
+      {/* RIGHT-SIDE SEMI-TRANSPARENT MULTIPLAYER CHAT BOX */}
+      {isOnline && (
+        <ChatBox
+          locale={locale}
+          messages={chatMessages}
+          onSend={handleSendChat}
+        />
+      )}
 
       {/* COMPACT FLOATING MINI FEED (Right Edge Above SKILL/Move, Max 3 Toasts!) */}
       <aside className="pop-mini-feed" data-testid="party-feed">
@@ -1943,6 +2530,98 @@ export const App: React.FC = () => {
           onAcknowledgeGift={() =>
             dispatchGameAction({ type: 'acknowledge_gift' }, myPlayerId)
           }
+        />
+      )}
+
+      {/* INTERACTIVE EVENT MINI-GAME MODAL (RPS & OOXX) */}
+      {gameState.phase === 'minigame' && (
+        <MiniGameModal
+          state={gameState}
+          humanPlayerId={myPlayerId}
+          locale={locale}
+          speed={speed}
+          onMove={(payload) =>
+            dispatchGameAction({ type: 'minigame_move', ...payload }, myPlayerId)
+          }
+          onAcknowledge={() =>
+            dispatchGameAction({ type: 'minigame_acknowledge' }, myPlayerId)
+          }
+        />
+      )}
+
+      {/* HOST PAUSE OVERLAY */}
+      {isPaused && (
+        <div className="modal-backdrop temple-backdrop" data-testid="pause-overlay">
+          <div className="modal-card temple-panel confirm-modal-card">
+            <div className="temple-corner tl" />
+            <div className="temple-corner tr" />
+            <div className="temple-corner bl" />
+            <div className="temple-corner br" />
+            <div className="confirm-icon">⏸️</div>
+            <h2 className="modal-title" style={{ textAlign: 'center' }}>
+              {t.pausedTitle}
+            </h2>
+            <p className="confirm-desc">
+              {pausedByName ? `${pausedByName} · ` : ''}
+              {t.pausedSub}
+            </p>
+            {isOnlineHost && (
+              <button
+                type="button"
+                className="pp-btn pp-btn-gold"
+                onClick={() => {
+                  setIsPaused(false);
+                  partyAudio.playSfx('pause');
+                  partyRealtime.emitPauseToggle(false, pausedByName || 'Host');
+                }}
+                data-testid="resume-pause-btn"
+              >
+                ▶ {t.resumeBtn}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* RETURN TO LOBBY CONFIRM MODAL */}
+      {showConfirmExit && (
+        <ConfirmModal
+          locale={locale}
+          onConfirm={handleBackToLobby}
+          onCancel={() => setShowConfirmExit(false)}
+        />
+      )}
+
+      {/* MOBILE GEAR SETTINGS MODAL */}
+      {showMobileSettings && (
+        <MobileSettingsModal
+          locale={locale}
+          speed={speed}
+          quality={graphicsQuality}
+          muted={muted}
+          fxMuted={fxMuted}
+          onToggleSpeed={() => handleSetSpeed(speed === 1 ? 2 : 1)}
+          onCycleQuality={() =>
+            setGraphicsQuality((q) =>
+              q === 'balanced' ? 'ultra' : q === 'ultra' ? 'fast' : 'balanced',
+            )
+          }
+          onRecenter={handleRecenterCamera}
+          onToggleBgm={handleToggleMute}
+          onToggleFx={handleToggleFxMute}
+          onOpenRules={() => setShowRules(true)}
+          onRequestLobby={() => setShowConfirmExit(true)}
+          onClose={() => setShowMobileSettings(false)}
+        />
+      )}
+
+      {/* IN-GAME PLAYER PROFILE & MATCH HISTORY INSPECTOR */}
+      {inspectedProfile && (
+        <ProfileHistoryModal
+          locale={locale}
+          profile={inspectedProfile}
+          isSelf={inspectedProfile.name === buildSelfProfile().name && !inspectedProfile.isAi}
+          onClose={() => setInspectedProfile(null)}
         />
       )}
 

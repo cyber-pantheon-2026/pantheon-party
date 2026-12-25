@@ -16,6 +16,29 @@ export interface LocalizedText {
 
 export type CharacterId = 'gemini' | 'chatgpt' | 'claude' | 'grok' | 'deepseek';
 
+export type MapId = 'starlight-temple' | 'quantum-lab';
+
+export type LevelUpCostMultiplier = 0.5 | 1 | 2 | 3;
+
+export interface MatchSettings {
+  mapId: MapId;
+  bossEnabled: boolean;
+  levelUpCostMultiplier: LevelUpCostMultiplier;
+}
+
+export type SkinId =
+  | 'default'
+  | 'gemini_astral_sovereign'
+  | 'gemini_celestial_archon'
+  | 'chatgpt_gilded_empress'
+  | 'chatgpt_cyber_valkyrie'
+  | 'claude_golden_seraph'
+  | 'claude_void_saintess'
+  | 'grok_crimson_eclipse'
+  | 'grok_phantom_monarch'
+  | 'deepseek_quantum_oracle'
+  | 'deepseek_abyssal_singularity';
+
 export interface CharacterDef {
   id: CharacterId;
   name: LocalizedText;
@@ -98,7 +121,13 @@ export type CardId =
   | 'def_boost_2'     // 戰鬥防禦骰 +2
   | 'def_boost_3'     // 戰鬥防禦骰 +3（聖盾）
   | 'counter_surge'   // 戰鬥反擊強化：若存活反擊時 ATK +3
-  | 'smoke_escape';   // 煙霧脫逃：直接脫離戰鬥免傷
+  | 'smoke_escape'    // 煙霧脫逃：直接脫離戰鬥免傷
+  | 'quantum_tunnel'  // 量子穿隧：傳送至指定對手所在格並獲得本回合 ATK +1
+  | 'star_shield'     // 星殿壁壘：立刻獲得 +4 護盾並抽 1 張牌
+  | 'mirror_drain'    // 鏡像汲取：複製指定對手 1 張手牌並奪取 4 星幣
+  | 'freeze_trap'     // 急凍量子陷阱：埋設陷阱，對手踩中 -1 HP 且下回合移動 -3
+  | 'vampiric_blade'  // 汲血光刃：戰鬥進攻 +2，造成傷害時回復 +2 HP
+  | 'quantum_dodge';  // 量子折躍閃避：戰鬥防禦/閃避 +2，存活獲得 +5 星幣
 
 export type CardArtSlot = 'attack' | 'defend' | 'trap' | 'heist' | 'move' | 'chaos';
 
@@ -118,9 +147,10 @@ export interface TrapState {
   id: string;
   tileId: number;
   ownerPlayerId: string;
-  kind: 'bomb' | 'tax';
+  kind: 'bomb' | 'tax' | 'freeze';
   damage?: number;
   coinSteal?: number;
+  movePenalty?: number;
 }
 
 export interface MobEntity {
@@ -145,6 +175,7 @@ export interface PlayerState {
   seatIndex: number; // 0..3 (always 4-player full room)
   name: string;
   characterId: CharacterId;
+  skinId?: SkinId;
   isAi: boolean;
   connected: boolean;
   tileId: number;
@@ -276,6 +307,27 @@ export interface PendingFortuneState {
   chosenIndex?: 0 | 1 | null;
 }
 
+export type MiniGameKind = 'rps' | 'ooxx';
+export type RpsChoice = 'rock' | 'paper' | 'scissors';
+
+export interface PendingMiniGameState {
+  playerId: string;
+  tileId: number;
+  kind: MiniGameKind;
+  opponentName: LocalizedText;
+  opponentCharacterId: CharacterId;
+  // RPS fields
+  playerRps?: RpsChoice | null;
+  opponentRps?: RpsChoice | null;
+  // OOXX (Tic-Tac-Toe) fields: 9 cells, null | 'O' (player) | 'X' (opponent)
+  board?: Array<'O' | 'X' | null>;
+  // Resolution
+  outcome: 'pending' | 'win' | 'draw' | 'lose';
+  coinsDelta: number;
+  cardsRewarded: number;
+  summary: LocalizedText | null;
+}
+
 export interface PendingGiftBoxState {
   playerId: string;
   tileId: number;
@@ -361,6 +413,7 @@ export type GamePhase =
   | 'roulette'       // NEW: Fortune Roulette Wheel modal!
   | 'fortune'        // NEW: Fortunetelling Tarot modal!
   | 'gift_box'       // NEW: Party Gift Box reveal modal!
+  | 'minigame'       // NEW 2.0: Interactive RPS / OOXX mini-game modal!
   | 'combat'
   | 'game_over';
 
@@ -368,6 +421,8 @@ export interface GameState {
   seed: number;
   rngState: number;
   roomCode: string;
+  mapId: MapId;
+  settings: MatchSettings;
   turn: number;
   maxTurns: number;
   activePlayerIndex: number; // 0..3
@@ -386,6 +441,7 @@ export interface GameState {
   pendingRoulette: PendingRouletteState | null;
   pendingFortune: PendingFortuneState | null;
   pendingGiftBox: PendingGiftBoxState | null;
+  pendingMiniGame: PendingMiniGameState | null;
   lastCutIn: CutInEvent | null;
   statusBanner: LocalizedText | null;
   activeCombat: ActiveCombat | null;
@@ -401,6 +457,7 @@ export interface RoomSeatInfo {
   playerId: string;
   name: string;
   characterId: CharacterId;
+  skinId?: SkinId;
   isAi: boolean;
   ready: boolean;
   connected: boolean;
@@ -430,6 +487,8 @@ export type ClientAction =
   | { type: 'choose_fortune'; optionIndex: 0 | 1 }
   | { type: 'acknowledge_fortune' }
   | { type: 'acknowledge_gift' }
+  | { type: 'minigame_move'; rpsChoice?: RpsChoice; cellIndex?: number }
+  | { type: 'minigame_acknowledge' }
   | { type: 'combat_attacker_roll'; cardId?: CardId }
   | { type: 'combat_defender_respond'; action: 'defend' | 'evade' | 'escape'; cardId?: CardId }
   | { type: 'combat_acknowledge' };

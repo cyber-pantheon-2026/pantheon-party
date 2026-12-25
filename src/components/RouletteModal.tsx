@@ -99,7 +99,7 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
         const passedWedge = Math.floor(animState.deg / sliceDeg);
         if (passedWedge !== lastWedgeRef.current) {
           lastWedgeRef.current = passedWedge;
-          partyAudio.playSfx('click');
+          partyAudio.playSfx('roulette_tick');
           if (pointerRef.current) {
             gsap.fromTo(
               pointerRef.current,
@@ -111,7 +111,7 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
       },
       onComplete: () => {
         setSpinComplete(true);
-        partyAudio.playSfx('levelup');
+        partyAudio.playSfx('roulette_win');
       },
     });
 
@@ -119,6 +119,16 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
       tween.kill();
     };
   }, [pending, sliceCount, sliceDeg, speed, state.actionSeq]);
+
+  // Auto-advance Roulette result overlay smoothly after spin completes (no forced Skip click!)
+  useEffect(() => {
+    if (!pending || !spinComplete || pending.playerId !== humanPlayerId) return undefined;
+    const delay = speed === 2 ? 1200 : 2100;
+    const timer = window.setTimeout(() => {
+      onAcknowledge();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [pending, spinComplete, humanPlayerId, speed, onAcknowledge]);
 
   if (state.phase !== 'roulette' || !pending) return null;
 

@@ -45,7 +45,7 @@ function chooseTurnStartAction(
   player: PlayerState
 ): ClientAction {
   const rivals = getRivals(state, player.id);
-  const levelCost = getLevelUpCost(player);
+  const levelCost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
   const canAffordLevelUp = player.level < 3 && player.coins >= levelCost;
   const distToHome = findNearestHomeDistance(player.tileId);
 
@@ -140,6 +140,24 @@ function chooseTurnStartAction(
     if (playable.includes('global_tax') && rivals.some((r) => r.coins >= 8)) {
       return { type: 'play_card', cardId: 'global_tax' };
     }
+    if (playable.includes('star_shield') && player.shield < 4) {
+      return { type: 'play_card', cardId: 'star_shield' };
+    }
+    if (playable.includes('mirror_drain') && rivals.length > 0) {
+      const target = [...rivals].sort((a, b) => b.coins - a.coins)[0];
+      if (target) {
+        return { type: 'play_card', cardId: 'mirror_drain', targetId: target.id };
+      }
+    }
+    if (playable.includes('freeze_trap')) {
+      return { type: 'play_card', cardId: 'freeze_trap', tileId: player.tileId };
+    }
+    if (playable.includes('quantum_tunnel') && rivals.length > 0 && player.hp >= 7) {
+      const target = chooseBestRivalForAttack(rivals);
+      if (target) {
+        return { type: 'play_card', cardId: 'quantum_tunnel', targetId: target.id };
+      }
+    }
     if (playable.includes('bomb_trap')) {
       return { type: 'play_card', cardId: 'bomb_trap', tileId: player.tileId };
     }
@@ -170,7 +188,7 @@ function chooseBranchAction(
     return { type: 'step_move' };
   }
 
-  const levelCost = getLevelUpCost(player);
+  const levelCost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
   const canLevelUp = player.level < 3 && player.coins >= levelCost;
   const boss = state.mobs.find((m) => m.isBoss);
 
@@ -267,7 +285,7 @@ function chooseDuelPromptAction(
   const defender = state.players.find((p) => p.id === prompt.defenderId);
   if (!defender) return { type: 'respond_duel', accept: false };
 
-  const levelCost = getLevelUpCost(player);
+  const levelCost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
   const canLevelUp = player.level < 3 && player.coins >= levelCost;
 
   // Don't risk a duel when low HP and carrying enough coins to level up
@@ -318,8 +336,12 @@ function chooseCombatAction(
 
     if (highStakes && atkCards.includes('atk_boost_3')) {
       chosen = 'atk_boost_3';
+    } else if (player.hp <= player.maxHp - 2 && atkCards.includes('vampiric_blade')) {
+      chosen = 'vampiric_blade';
     } else if (atkCards.includes('atk_boost_2')) {
       chosen = 'atk_boost_2';
+    } else if (atkCards.includes('vampiric_blade')) {
+      chosen = 'vampiric_blade';
     } else if (atkCards.includes('atk_boost_3')) {
       chosen = 'atk_boost_3';
     }
@@ -363,6 +385,11 @@ function chooseCombatAction(
     defCard = 'def_boost_3';
   } else if (
     incomingAtk >= 6 &&
+    defCards.includes('quantum_dodge')
+  ) {
+    defCard = 'quantum_dodge';
+  } else if (
+    incomingAtk >= 6 &&
     defCards.includes('def_boost_2')
   ) {
     defCard = 'def_boost_2';
@@ -391,7 +418,7 @@ function chooseShopAction(
     return { type: 'shop_close' };
   }
 
-  const levelCost = getLevelUpCost(player);
+  const levelCost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
   const priority: CardId[] = [
     'star_warp',
     'precision_dice',
@@ -445,7 +472,7 @@ function chooseFortuneAction(
     return { type: 'acknowledge_fortune' };
   }
 
-  const levelCost = getLevelUpCost(player);
+  const levelCost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
   const effectiveHp = player.hp + player.shield;
   const handSpace = Math.max(0, getMaxHandSize(player) - player.hand.length);
 
@@ -532,6 +559,20 @@ export function computeAiAction(
       return chooseFortuneAction(state, player);
     case 'gift_box':
       return { type: 'acknowledge_gift' };
+    case 'minigame': {
+      const mg = state.pendingMiniGame;
+      if (!mg) return { type: 'minigame_acknowledge' };
+      if (mg.outcome !== 'pending') return { type: 'minigame_acknowledge' };
+      if (mg.kind === 'rps') {
+        const choices = ['rock', 'paper', 'scissors'] as const;
+        return {
+          type: 'minigame_move',
+          rpsChoice: choices[(state.turn + state.actionSeq) % 3],
+        };
+      }
+      const emptyIdx = mg.board?.findIndex((c) => c === null) ?? 0;
+      return { type: 'minigame_move', cellIndex: Math.max(0, emptyIdx) };
+    }
     case 'combat':
       return chooseCombatAction(state, player);
     case 'game_over':

@@ -4,7 +4,10 @@ import type {
   ClientAction,
   CutInEvent,
   GameState,
+  MatchSettings,
+  SkinId,
 } from '../../shared/types';
+import type { MatchRecord } from '../systems/saveManager';
 
 export const DEFAULT_REALTIME_URL =
   'https://cyber-pantheon-realtime.e87870823.workers.dev';
@@ -100,6 +103,40 @@ export interface ActionIntentPayload {
   actorId?: string;
 }
 
+export interface ChatMessagePayload {
+  kind: 'chat';
+  id: string;
+  senderName: string;
+  senderCharId: CharacterId;
+  text: string;
+  ts: number;
+}
+
+export interface PauseTogglePayload {
+  kind: 'pause_toggle';
+  paused: boolean;
+  byName: string;
+  ts: number;
+}
+
+export interface ProfileSharePayload {
+  kind: 'profile_share';
+  playerId: string;
+  name: string;
+  characterId: CharacterId;
+  skinId: SkinId;
+  matchesPlayed: number;
+  wins: number;
+  totalCoinsEarned: number;
+  totalDuelsWon: number;
+  recentMatches: MatchRecord[];
+}
+
+export interface RoomSettingsPayload {
+  kind: 'room_settings';
+  settings: MatchSettings;
+}
+
 export interface PartyRealtimeListeners {
   onConnectionChange?: (state: RealtimeConnectionState, socketId: string | null) => void;
   onPingUpdate?: (pingMs: number | null) => void;
@@ -114,6 +151,10 @@ export interface PartyRealtimeListeners {
     envelope: RelayEnvelope<ActionIntentPayload>,
   ) => void;
   onRequestSync?: (envelope: RelayEnvelope) => void;
+  onChatMessage?: (payload: ChatMessagePayload) => void;
+  onPauseToggle?: (payload: PauseTogglePayload) => void;
+  onProfileShare?: (payload: ProfileSharePayload) => void;
+  onRoomSettings?: (payload: RoomSettingsPayload) => void;
   onError?: (message: string) => void;
 }
 
@@ -343,6 +384,22 @@ export class PartyRealtimeClient {
       if (payload.kind === 'ping') return;
       if (payload.kind === 'request_sync') {
         this.listeners.onRequestSync?.(envelope);
+        return;
+      }
+      if (payload.kind === 'chat' && typeof payload.text === 'string') {
+        this.listeners.onChatMessage?.(payload as unknown as ChatMessagePayload);
+        return;
+      }
+      if (payload.kind === 'pause_toggle' && typeof payload.paused === 'boolean') {
+        this.listeners.onPauseToggle?.(payload as unknown as PauseTogglePayload);
+        return;
+      }
+      if (payload.kind === 'profile_share' && typeof payload.playerId === 'string') {
+        this.listeners.onProfileShare?.(payload as unknown as ProfileSharePayload);
+        return;
+      }
+      if (payload.kind === 'room_settings' && payload.settings && typeof payload.settings === 'object') {
+        this.listeners.onRoomSettings?.(payload as unknown as RoomSettingsPayload);
         return;
       }
       if (payload.kind === 'action_intent' && payload.action && typeof payload.action === 'object') {
@@ -579,6 +636,31 @@ export class PartyRealtimeClient {
   public requestStateSync(): void {
     if (!this.socket || !this.socket.connected || !this.currentRoomCode) return;
     this.socket.emit('party:event', { kind: 'request_sync', ts: Date.now() });
+  }
+
+  public emitChat(msg: Omit<ChatMessagePayload, 'kind'>): void {
+    if (!this.socket || !this.socket.connected || !this.currentRoomCode) return;
+    this.socket.emit('party:event', { kind: 'chat', ...msg });
+  }
+
+  public emitPauseToggle(paused: boolean, byName: string): void {
+    if (!this.socket || !this.socket.connected || !this.currentRoomCode) return;
+    this.socket.emit('party:event', {
+      kind: 'pause_toggle',
+      paused,
+      byName,
+      ts: Date.now(),
+    });
+  }
+
+  public emitProfileShare(profile: Omit<ProfileSharePayload, 'kind'>): void {
+    if (!this.socket || !this.socket.connected || !this.currentRoomCode) return;
+    this.socket.emit('party:event', { kind: 'profile_share', ...profile });
+  }
+
+  public emitRoomSettings(settings: MatchSettings): void {
+    if (!this.socket || !this.socket.connected || !this.currentRoomCode) return;
+    this.socket.emit('party:event', { kind: 'room_settings', settings });
   }
 
   public async measurePingNow(): Promise<number | null> {

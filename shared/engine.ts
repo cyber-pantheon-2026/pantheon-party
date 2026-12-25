@@ -27,9 +27,15 @@ import type {
   GameState,
   LocalizedText,
   LogEntry,
+  MapId,
+  MatchSettings,
+  MiniGameKind,
   MobEntity,
+  PendingMiniGameState,
   PlayerState,
   RouletteOutcomeId,
+  RpsChoice,
+  SkinId,
 } from './types';
 import type { FortuneTarotDef } from './data/roulette';
 
@@ -54,6 +60,7 @@ export interface InitialPlayerConfig {
   id: string;
   name: string;
   characterId: CharacterId;
+  skinId?: SkinId;
   isAi: boolean;
   connected?: boolean;
 }
@@ -62,8 +69,16 @@ export interface InitialGameConfig {
   seed?: number;
   roomCode?: string;
   maxTurns?: number;
+  mapId?: MapId;
+  settings?: Partial<MatchSettings>;
   players: InitialPlayerConfig[];
 }
+
+export const DEFAULT_MATCH_SETTINGS: MatchSettings = {
+  mapId: 'starlight-temple',
+  bossEnabled: true,
+  levelUpCostMultiplier: 1,
+};
 
 function cloneState(state: GameState): GameState {
   return JSON.parse(JSON.stringify(state)) as GameState;
@@ -73,14 +88,14 @@ export function getMaxHandSize(player: PlayerState): number {
   return player.characterId === 'gemini' ? 6 : MAX_HAND_SIZE;
 }
 
-export function getLevelUpCost(player: PlayerState): number {
+export function getLevelUpCost(player: PlayerState, multiplier = 1): number {
   const nextLevel = player.level + 1;
   if (nextLevel >= LEVEL_UP_COSTS.length) return 0;
-  const base = LEVEL_UP_COSTS[nextLevel];
+  const scaled = Math.max(1, Math.round(LEVEL_UP_COSTS[nextLevel] * multiplier));
   if (player.levelUpDiscountPct > 0) {
-    return Math.max(1, Math.round(base * (1 - player.levelUpDiscountPct / 100)));
+    return Math.max(1, Math.round(scaled * (1 - player.levelUpDiscountPct / 100)));
   }
-  return base;
+  return scaled;
 }
 
 function getShopPrice(player: PlayerState, cardId: CardId): number {
@@ -272,6 +287,7 @@ function finishGame(state: GameState, explicitWinnerId?: string): void {
   state.pendingRoulette = null;
   state.pendingFortune = null;
   state.pendingGiftBox = null;
+  state.pendingMiniGame = null;
   state.statusBanner = null;
   state.activeCombat = null;
 
@@ -287,10 +303,19 @@ function finishGame(state: GameState, explicitWinnerId?: string): void {
 
 export function createInitialGameState(config: InitialGameConfig): GameState {
   const seed = normalizeSeed(config.seed);
+  const mapId: MapId = config.settings?.mapId ?? config.mapId ?? DEFAULT_MATCH_SETTINGS.mapId;
+  const settings: MatchSettings = {
+    mapId,
+    bossEnabled: config.settings?.bossEnabled ?? DEFAULT_MATCH_SETTINGS.bossEnabled,
+    levelUpCostMultiplier:
+      config.settings?.levelUpCostMultiplier ?? DEFAULT_MATCH_SETTINGS.levelUpCostMultiplier,
+  };
   const state: GameState = {
     seed,
     rngState: seed,
     roomCode: config.roomCode ?? 'SOLO',
+    mapId,
+    settings,
     turn: 1,
     maxTurns: config.maxTurns ?? 30,
     activePlayerIndex: 0,
@@ -309,6 +334,7 @@ export function createInitialGameState(config: InitialGameConfig): GameState {
     pendingRoulette: null,
     pendingFortune: null,
     pendingGiftBox: null,
+    pendingMiniGame: null,
     lastCutIn: null,
     statusBanner: null,
     activeCombat: null,
@@ -350,6 +376,7 @@ export function createInitialGameState(config: InitialGameConfig): GameState {
       seatIndex,
       name: cfg.name,
       characterId: cfg.characterId,
+      skinId: cfg.skinId ?? 'default',
       isAi: cfg.isAi,
       connected: cfg.connected ?? true,
       tileId: homeTileId,
@@ -405,6 +432,9 @@ export function getActorPlayerIdForPhase(state: GameState): string | null {
   }
   if (state.phase === 'gift_box' && state.pendingGiftBox) {
     return state.pendingGiftBox.playerId;
+  }
+  if (state.phase === 'minigame' && state.pendingMiniGame) {
+    return state.pendingMiniGame.playerId;
   }
 
   if (state.phase === 'combat' && state.activeCombat) {
@@ -745,9 +775,9 @@ function processRoundEndWorldEvents(state: GameState): boolean {
     }
   }
 
-  // 3. Spawn or Respawn Boss Jensen at Turn 10+
+  // 3. Spawn or Respawn Boss Jensen at Turn 10+ (only when bossEnabled is true)
   let boss = state.mobs.find((m) => m.isBoss);
-  if (!boss) {
+  if (!boss && state.settings.bossEnabled) {
     if (!state.bossSpawned && state.turn >= 10) {
       const spawnTileId =
         BOSS_SPAWN_TILE_IDS.find((id) => !state.players.some((p) => p.tileId === id)) ??
@@ -857,6 +887,7 @@ function advanceToNextTurn(state: GameState): void {
   state.pendingRoulette = null;
   state.pendingFortune = null;
   state.pendingGiftBox = null;
+  state.pendingMiniGame = null;
   state.statusBanner = null;
   state.activeCombat = null;
 
@@ -971,6 +1002,42 @@ function resolveLandingTile(state: GameState, player: PlayerState): void {
       if (player.characterId === 'deepseek') {
         player.coins += 3;
         player.stats.coinsEarned += 3;
+      }
+      // 45% chance to trigger an interactive Event Mini-Game (Rock-Paper-Scissors or OOXX)
+      const triggerMini = nextInt(state, 0, 99) < 45;
+      if (triggerMini) {
+        const kind: MiniGameKind = nextInt(state, 0, 1) === 0 ? 'rps' : 'ooxx';
+        const opponentPool = CHARACTER_LIST.filter((c) => c.id !== player.characterId);
+        const oppDef = pickOne(state, opponentPool);
+        const pending: PendingMiniGameState = {
+          playerId: player.id,
+          tileId: player.tileId,
+          kind,
+          opponentName: oppDef.name,
+          opponentCharacterId: oppDef.id,
+          playerRps: null,
+          opponentRps: null,
+          board: kind === 'ooxx' ? Array(9).fill(null) : undefined,
+          outcome: 'pending',
+          coinsDelta: 0,
+          cardsRewarded: 0,
+          summary: null,
+        };
+        state.pendingMiniGame = pending;
+        state.phase = 'minigame';
+        state.statusBanner =
+          kind === 'rps'
+            ? {
+                'zh-TW': `✊✌️✋ 【${player.name}】觸發星穹猜拳對決！`,
+                en: `✊✌️✋ [${player.name}] Rock-Paper-Scissors Showdown!`,
+                ja: `✊✌️✋ 【${player.name}】じゃんけん対決！`,
+              }
+            : {
+                'zh-TW': `⭕❌ 【${player.name}】觸發量子井字棋挑戰！`,
+                en: `⭕❌ [${player.name}] Quantum Tic-Tac-Toe Challenge!`,
+                ja: `⭕❌ 【${player.name}】量子○×ゲーム対決！`,
+              };
+        return;
       }
       const ev = nextInt(state, 0, 5);
       if (ev === 0) {
@@ -1378,6 +1445,21 @@ function enterTileStep(
         advanceToNextTurn(state);
         return;
       }
+    } else if (trap.kind === 'freeze') {
+      const dmg = trap.damage ?? 1;
+      const pen = trap.movePenalty ?? 3;
+      player.movePenalty += pen;
+      const res = applyDamageToPlayer(player, dmg, owner);
+      pushLog(state, 'event', {
+        'zh-TW': `❄️ ${player.name} 踩中 ${owner?.name ?? '對手'} 的極寒陷阱（-${dmg} HP、移動 -${pen}）${res.ko ? '並被擊倒！' : '！'}`,
+        en: `❄️ ${player.name} hit ${owner?.name ?? 'a rival'}'s Cryo Trap (-${dmg} HP, -${pen} move)${res.ko ? ' and was KO’d!' : '!'}`,
+        ja: `❄️ ${player.name} が極寒トラップ発動（-${dmg} HP・移動-${pen}）！`,
+      });
+      if (res.ko) {
+        state.stepsRemaining = 0;
+        advanceToNextTurn(state);
+        return;
+      }
     } else {
       const amount = Math.min(player.coins, trap.coinSteal ?? 10);
       player.coins -= amount;
@@ -1404,7 +1486,7 @@ function enterTileStep(
         ja: `✨ クロードの【法典の秩序】発動、HP+1回復！`,
       });
     }
-    const cost = getLevelUpCost(player);
+    const cost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
     if (player.level < 3 && player.coins >= cost) {
       state.phase = 'prompt_levelup';
       state.pendingLevelUp = {
@@ -1829,7 +1911,7 @@ function handlePlayCard(
         en: `🌀 ${player.name} played [${cardDef.name.en}] and warped to Home #${nearestHome}!`,
         ja: `🌀 ${player.name} が【${cardDef.name.ja}】でホーム#${nearestHome}へワープ！`,
       });
-      const cost = getLevelUpCost(player);
+      const cost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
       if (player.level < 3 && player.coins >= cost) {
         state.phase = 'prompt_levelup';
         state.pendingLevelUp = {
@@ -1869,16 +1951,19 @@ function handlePlayCard(
       return true;
     }
     case 'bomb_trap':
-    case 'tax_trap': {
+    case 'tax_trap':
+    case 'freeze_trap': {
       const tileId = action.tileId !== undefined ? action.tileId : player.tileId;
       const isBomb = action.cardId === 'bomb_trap';
+      const isFreeze = action.cardId === 'freeze_trap';
       state.traps.push({
         id: `trap-${state.turn}-${state.actionSeq + 1}-${state.traps.length}`,
         tileId,
         ownerPlayerId: player.id,
-        kind: isBomb ? 'bomb' : 'tax',
-        damage: isBomb ? 3 : undefined,
-        coinSteal: isBomb ? undefined : 10,
+        kind: isBomb ? 'bomb' : isFreeze ? 'freeze' : 'tax',
+        damage: isBomb ? 3 : isFreeze ? 1 : undefined,
+        coinSteal: isBomb || isFreeze ? undefined : 10,
+        movePenalty: isFreeze ? 3 : undefined,
       });
       pushLog(state, 'event', {
         'zh-TW': `${cardDef.icon} ${player.name} 在第 #${tileId} 格埋設了【${cardDef.name['zh-TW']}】！`,
@@ -1958,6 +2043,46 @@ function handlePlayCard(
         'zh-TW': `📡 ${player.name} 對 ${target.name} 施放【${cardDef.name['zh-TW']}】${discarded ? '棄掉 1 張牌且' : ''}下回合移動 -2！`,
         en: `📡 ${player.name} hit ${target.name} with [${cardDef.name.en}]${discarded ? ' (discarded 1 card & -2 move)' : ' (-2 move)'}!`,
         ja: `📡 ${player.name} が ${target.name} に【${cardDef.name.ja}】発動（次移動-2）！`,
+      });
+      return true;
+    }
+    case 'quantum_tunnel': {
+      const target = targetRival!;
+      player.tileId = target.tileId;
+      player.tempAtkBonus += 1;
+      state.lastMovePath.push(target.tileId);
+      pushLog(state, 'skill', {
+        'zh-TW': `⚛️ ${player.name} 發動【量子穿隧】瞬移至 ${target.name} 身邊（#${target.tileId}），本回合 ATK +1！`,
+        en: `⚛️ ${player.name} used [Quantum Tunnel] to warp onto ${target.name} (#${target.tileId}) with +1 ATK!`,
+        ja: `⚛️ ${player.name} が【量子トンネル】で ${target.name} のマスへ瞬移＆ATK+1！`,
+      });
+      return true;
+    }
+    case 'star_shield': {
+      player.shield += 4;
+      const drawn = drawCards(state, player, 1);
+      pushLog(state, 'info', {
+        'zh-TW': `💠 ${player.name} 展開【星殿壁壘】，獲得 +4 護盾並抽 ${drawn.length} 張牌！`,
+        en: `💠 ${player.name} activated [Temple Aegis]: +4 Shield & drew ${drawn.length} card!`,
+        ja: `💠 ${player.name} が【星殿バリア】発動：シールド+4＆${drawn.length}枚ドロー！`,
+      });
+      return true;
+    }
+    case 'mirror_drain': {
+      const target = targetRival!;
+      const stolen = Math.min(4, target.coins);
+      target.coins -= stolen;
+      player.coins += stolen;
+      player.stats.coinsEarned += stolen;
+      let copiedCard: CardId | null = null;
+      if (target.hand.length > 0 && player.hand.length < getMaxHandSize(player)) {
+        copiedCard = pickOne(state, target.hand);
+        player.hand.push(copiedCard);
+      }
+      pushLog(state, 'coin', {
+        'zh-TW': `🪞 ${player.name} 施放【鏡像汲取】，奪取 ${target.name} ${stolen} 星幣${copiedCard ? '並複製 1 張手牌' : ''}！`,
+        en: `🪞 ${player.name} cast [Mirror Drain] on ${target.name}: stole ${stolen} coins${copiedCard ? ' & copied 1 card' : ''}!`,
+        ja: `🪞 ${player.name} が【ミラードレイン】で ${target.name} から${stolen}コイン奪取${copiedCard ? '＆1枚コピー' : ''}！`,
       });
       return true;
     }
@@ -2169,6 +2294,16 @@ function executeRouletteOutcome(
     }
 
     case 'summon_jensen': {
+      if (!state.settings.bossEnabled) {
+        player.coins += 12;
+        player.stats.coinsEarned += 12;
+        const drawn = drawCards(state, player, 1);
+        return {
+          'zh-TW': `⚡ 命運大輪盤【算力湧流】（老黃已關閉）：${player.name} 獲得 +12 星幣與 ${drawn.length} 張牌！`,
+          en: `⚡ Fortune Roulette [Compute Surge] (Boss Off): ${player.name} gained +12 coins & ${drawn.length} card!`,
+          ja: `⚡ ルーレット【算力サージ】（ボスOFF）：${player.name} は+12コイン＆${drawn.length}枚獲得！`,
+        };
+      }
       const rivals = getLiveRivals(state, player.id);
       const target =
         [...rivals].sort((a, b) => b.coins - a.coins || b.level - a.level)[0] ??
@@ -2637,6 +2772,193 @@ export function applyAction(
       return state;
     }
 
+    case 'minigame_move': {
+      if (state.phase !== 'minigame' || !state.pendingMiniGame) return state;
+      const mg = state.pendingMiniGame;
+      if (mg.playerId !== playerId || mg.outcome !== 'pending') return state;
+      const actor = getPlayer(state, mg.playerId);
+      if (!actor) return state;
+
+      state.actionSeq += 1;
+
+      if (mg.kind === 'rps') {
+        const validRps: RpsChoice[] = ['rock', 'paper', 'scissors'];
+        const pChoice: RpsChoice =
+          action.rpsChoice && validRps.includes(action.rpsChoice)
+            ? action.rpsChoice
+            : pickOne(state, validRps);
+        const oChoice = pickOne(state, validRps);
+        mg.playerRps = pChoice;
+        mg.opponentRps = oChoice;
+
+        const wins =
+          (pChoice === 'rock' && oChoice === 'scissors') ||
+          (pChoice === 'paper' && oChoice === 'rock') ||
+          (pChoice === 'scissors' && oChoice === 'paper');
+
+        if (pChoice === oChoice) {
+          mg.outcome = 'draw';
+          mg.coinsDelta = 6;
+          actor.coins += 6;
+          actor.stats.coinsEarned += 6;
+          mg.summary = {
+            'zh-TW': `🤝 平手！${actor.name} 獲得安慰獎 +6 星幣！`,
+            en: `🤝 It's a draw! ${actor.name} pocketed +6 coins!`,
+            ja: `🤝 あいこ！${actor.name} は+6コイン獲得！`,
+          };
+        } else if (wins) {
+          mg.outcome = 'win';
+          mg.coinsDelta = 14;
+          actor.coins += 14;
+          actor.stats.coinsEarned += 14;
+          const drawn = drawCards(state, actor, 1);
+          mg.cardsRewarded = drawn.length;
+          mg.summary = {
+            'zh-TW': `🏆 猜拳勝利！${actor.name} 贏得 +14 星幣${drawn.length > 0 ? '與 1 張牌' : ''}！`,
+            en: `🏆 Victory! ${actor.name} won +14 coins${drawn.length > 0 ? ' & 1 card' : ''}!`,
+            ja: `🏆 じゃんけん勝利！${actor.name} は+14コイン${drawn.length > 0 ? '＆1枚' : ''}獲得！`,
+          };
+        } else {
+          mg.outcome = 'lose';
+          const lost = Math.min(actor.coins, 4);
+          mg.coinsDelta = -lost;
+          actor.coins -= lost;
+          mg.summary = {
+            'zh-TW': `💦 猜拳落敗！${actor.name} 支付 -${lost} 星幣！`,
+            en: `💦 Defeat! ${actor.name} lost -${lost} coins!`,
+            ja: `💦 敗北… ${actor.name} は-${lost}コイン失った！`,
+          };
+        }
+        pushLog(state, 'event', mg.summary);
+        return state;
+      }
+
+      // OOXX (Tic-Tac-Toe)
+      if (mg.kind === 'ooxx' && mg.board) {
+        const board = mg.board;
+        const lines: [number, number, number][] = [
+          [0, 1, 2], [3, 4, 5], [6, 7, 8],
+          [0, 3, 6], [1, 4, 7], [2, 5, 8],
+          [0, 4, 8], [2, 4, 6],
+        ];
+        const checkWinner = (b: Array<'O' | 'X' | null>): 'O' | 'X' | null => {
+          for (const [a, bb, c] of lines) {
+            if (b[a] && b[a] === b[bb] && b[a] === b[c]) return b[a];
+          }
+          return null;
+        };
+
+        const emptyCells = board
+          .map((v, i) => (v === null ? i : -1))
+          .filter((i) => i >= 0);
+        if (emptyCells.length === 0) return state;
+
+        const chosenCell =
+          typeof action.cellIndex === 'number' &&
+          action.cellIndex >= 0 &&
+          action.cellIndex < 9 &&
+          board[action.cellIndex] === null
+            ? action.cellIndex
+            : pickOne(state, emptyCells);
+
+        board[chosenCell] = 'O';
+
+        const resolveOoxx = (outcome: 'win' | 'draw' | 'lose') => {
+          mg.outcome = outcome;
+          if (outcome === 'win') {
+            mg.coinsDelta = 18;
+            actor.coins += 18;
+            actor.stats.coinsEarned += 18;
+            const drawn = drawCards(state, actor, 1);
+            mg.cardsRewarded = drawn.length;
+            mg.summary = {
+              'zh-TW': `🏆 井字棋完勝！${actor.name} 豪取 +18 星幣${drawn.length > 0 ? '與 1 張牌' : ''}！`,
+              en: `🏆 Tic-Tac-Toe Victory! ${actor.name} won +18 coins${drawn.length > 0 ? ' & 1 card' : ''}!`,
+              ja: `🏆 ○×ゲーム勝利！${actor.name} は+18コイン${drawn.length > 0 ? '＆1枚' : ''}獲得！`,
+            };
+          } else if (outcome === 'draw') {
+            mg.coinsDelta = 8;
+            actor.coins += 8;
+            actor.stats.coinsEarned += 8;
+            mg.summary = {
+              'zh-TW': `🤝 井字棋平局！${actor.name} 獲得 +8 星幣！`,
+              en: `🤝 Tic-Tac-Toe Draw! ${actor.name} gained +8 coins!`,
+              ja: `🤝 ○×ゲーム引き分け！${actor.name} は+8コイン獲得！`,
+            };
+          } else {
+            const lost = Math.min(actor.coins, 4);
+            mg.coinsDelta = -lost;
+            actor.coins -= lost;
+            mg.summary = {
+              'zh-TW': `💦 井字棋落敗！${actor.name} 失去 -${lost} 星幣！`,
+              en: `💦 Tic-Tac-Toe Defeat! ${actor.name} lost -${lost} coins!`,
+              ja: `💦 ○×ゲーム敗北… ${actor.name} は-${lost}コイン失った！`,
+            };
+          }
+          pushLog(state, 'event', mg.summary);
+        };
+
+        if (checkWinner(board) === 'O') {
+          resolveOoxx('win');
+          return state;
+        }
+        const remAfterPlayer = board
+          .map((v, i) => (v === null ? i : -1))
+          .filter((i) => i >= 0);
+        if (remAfterPlayer.length === 0) {
+          resolveOoxx('draw');
+          return state;
+        }
+
+        let aiCell: number | null = null;
+        for (const c of remAfterPlayer) {
+          board[c] = 'X';
+          if (checkWinner(board) === 'X') {
+            aiCell = c;
+            board[c] = null;
+            break;
+          }
+          board[c] = null;
+        }
+        if (aiCell === null && nextInt(state, 0, 99) < 65) {
+          for (const c of remAfterPlayer) {
+            board[c] = 'O';
+            if (checkWinner(board) === 'O') {
+              aiCell = c;
+              board[c] = null;
+              break;
+            }
+            board[c] = null;
+          }
+        }
+        if (aiCell === null) {
+          aiCell = pickOne(state, remAfterPlayer);
+        }
+        board[aiCell] = 'X';
+
+        if (checkWinner(board) === 'X') {
+          resolveOoxx('lose');
+          return state;
+        }
+        if (board.every((v) => v !== null)) {
+          resolveOoxx('draw');
+          return state;
+        }
+      }
+      return state;
+    }
+
+    case 'minigame_acknowledge': {
+      if (state.phase !== 'minigame' || !state.pendingMiniGame) return state;
+      if (state.pendingMiniGame.playerId !== playerId) return state;
+      if (state.pendingMiniGame.outcome === 'pending') return state;
+      state.actionSeq += 1;
+      state.pendingMiniGame = null;
+      state.statusBanner = null;
+      advanceToNextTurn(state);
+      return state;
+    }
+
     case 'combat_attacker_roll': {
       if (state.phase !== 'combat' || !state.activeCombat) return state;
       const combat = state.activeCombat;
@@ -2802,12 +3124,13 @@ export function applyAction(
           action.cardId &&
           (action.cardId === 'def_boost_2' ||
             action.cardId === 'def_boost_3' ||
-            action.cardId === 'counter_surge')
+            action.cardId === 'counter_surge' ||
+            action.cardId === 'quantum_dodge')
         ) {
           if (removeCardFromHand(defender, action.cardId)) {
             combat.defenderCard = action.cardId;
             defender.stats.cardsPlayed += 1;
-            if (action.cardId === 'def_boost_2') cardBonus = 2;
+            if (action.cardId === 'def_boost_2' || action.cardId === 'quantum_dodge') cardBonus = 2;
             if (action.cardId === 'def_boost_3') cardBonus = 3;
           }
         }
@@ -2842,6 +3165,17 @@ export function applyAction(
         combat.damageToDefender,
         attackerPlayer
       );
+      if (
+        attackerPlayer &&
+        combat.attackerCard === 'vampiric_blade' &&
+        combat.damageToDefender > 0
+      ) {
+        attackerPlayer.hp = Math.min(attackerPlayer.maxHp, attackerPlayer.hp + 2);
+      }
+      if (!defRes.ko && combat.defenderCard === 'quantum_dodge') {
+        defender.coins += 5;
+        defender.stats.coinsEarned += 5;
+      }
       if (defRes.ko) {
         combat.koVictimId = defender.id;
         combat.coinsTransferred += defRes.coinsTransferred;

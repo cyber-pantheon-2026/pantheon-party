@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { CHARACTER_LIST, getCharacterDef } from '../../shared/index';
-import type { CharacterId, Locale } from '../../shared/types';
+import type {
+  CharacterId,
+  LevelUpCostMultiplier,
+  Locale,
+  MapId,
+  MatchSettings,
+} from '../../shared/types';
 import { UI_STRINGS, fmt, pickText } from '../i18n/translations';
 import type {
   RealtimeConnectionState,
@@ -25,6 +31,8 @@ interface MultiplayerModalProps {
   qmSearching: boolean;
   qmRemainingSec: number;
   qmTotalSec: number;
+  matchSettings: MatchSettings;
+  onChangeMatchSettings: (next: MatchSettings) => void;
   onChangePlayerName: (name: string) => void;
   onSelectCharacter: (id: CharacterId) => void;
   onCreateRoom: (nickname: string, isPublic: boolean) => void;
@@ -58,6 +66,8 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   qmSearching,
   qmRemainingSec,
   qmTotalSec,
+  matchSettings,
+  onChangeMatchSettings,
   onChangePlayerName,
   onSelectCharacter,
   onCreateRoom,
@@ -636,6 +646,66 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Room Custom Match Settings (Host Editable / Guest Read-Only) */}
+            <div className="mp-room-settings-bar" data-testid="mp-room-settings">
+              <div className="mp-room-settings-group">
+                <span className="mp-field-label">🗺️ {t.mapSelectLabel}</span>
+                <div className="mp-room-pills">
+                  {(['starlight-temple', 'quantum-lab'] as MapId[]).map((mId) => (
+                    <button
+                      key={mId}
+                      type="button"
+                      disabled={!isHost || busy}
+                      className={`mp-mini-pill ${matchSettings.mapId === mId ? 'active' : ''}`}
+                      onClick={() => {
+                        partyAudio.playSfx('click');
+                        onChangeMatchSettings({ ...matchSettings, mapId: mId });
+                      }}
+                    >
+                      {mId === 'quantum-lab' ? `⚛️ ${t.mapQuantum}` : `🏛️ ${t.mapStarlight}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mp-room-settings-group">
+                <span className="mp-field-label">🧥 {t.bossToggleLabel}</span>
+                <div className="mp-room-pills">
+                  <button
+                    type="button"
+                    disabled={!isHost || busy}
+                    className={`mp-mini-pill ${matchSettings.bossEnabled ? 'active' : ''}`}
+                    onClick={() => {
+                      partyAudio.playSfx('click');
+                      onChangeMatchSettings({ ...matchSettings, bossEnabled: !matchSettings.bossEnabled });
+                    }}
+                  >
+                    {matchSettings.bossEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mp-room-settings-group">
+                <span className="mp-field-label">⭐ {t.starCostMultLabel}</span>
+                <div className="mp-room-pills">
+                  {([0.5, 1, 2, 3] as LevelUpCostMultiplier[]).map((mult) => (
+                    <button
+                      key={mult}
+                      type="button"
+                      disabled={!isHost || busy}
+                      className={`mp-mini-pill ${matchSettings.levelUpCostMultiplier === mult ? 'active' : ''}`}
+                      onClick={() => {
+                        partyAudio.playSfx('click');
+                        onChangeMatchSettings({ ...matchSettings, levelUpCostMultiplier: mult });
+                      }}
+                    >
+                      {mult}x
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

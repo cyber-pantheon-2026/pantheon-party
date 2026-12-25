@@ -1,75 +1,85 @@
 import React from 'react';
-import { CHARACTER_LIST, getCharacterDef } from '../../shared/index';
+import { CHARACTER_LIST, getCharacterDef, getSkinDef } from '../../shared/index';
 import type { CharacterId, Locale } from '../../shared/types';
 import {
   LOCALE_LABELS,
   UI_STRINGS,
-  fmt,
   pickText,
 } from '../i18n/translations';
 import {
   getAvatarUrl,
-  getHudPortraitUrl,
   getLobbyBgUrl,
-  getStandeeUrl,
 } from '../systems/artAssets';
-import type { PartySaveData } from '../systems/saveManager';
+import { getEquippedSkin, type PartySaveData } from '../systems/saveManager';
 
 interface LobbyScreenProps {
   locale: Locale;
   selectedCharacter: CharacterId;
   save: PartySaveData;
   muted: boolean;
+  fxMuted: boolean;
   v2ArtRevision: number;
   onChangeLocale: (locale: Locale) => void;
   onSelectCharacter: (id: CharacterId) => void;
   onStartSolo: () => void;
   onOpenMultiplayer: () => void;
+  onOpenAiOpponents: () => void;
+  onOpenMatchSettings: () => void;
+  onOpenSkinShop: () => void;
+  onOpenHistory: () => void;
   onOpenRules: () => void;
   onOpenCloudSave: () => void;
   onToggleMute: () => void;
+  onToggleFxMute: () => void;
 }
 
 const LOCALES: Locale[] = ['zh-TW', 'en', 'ja'];
-
-function statPercent(val: number, min: number, max: number): number {
-  return Math.max(12, Math.min(100, Math.round(((val - min) / (max - min)) * 100)));
-}
-
-function signed(val: number): string {
-  return val > 0 ? `+${val}` : String(val);
-}
 
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   locale,
   selectedCharacter,
   save,
   muted,
+  fxMuted,
   v2ArtRevision,
   onChangeLocale,
   onSelectCharacter,
   onStartSolo,
   onOpenMultiplayer,
+  onOpenAiOpponents,
+  onOpenMatchSettings,
+  onOpenSkinShop,
+  onOpenHistory,
   onOpenRules,
   onOpenCloudSave,
   onToggleMute,
+  onToggleFxMute,
 }) => {
   const t = UI_STRINGS[locale];
   const activeDef = getCharacterDef(selectedCharacter);
-  const aiRivals = CHARACTER_LIST.filter((c) => c.id !== selectedCharacter).slice(0, 3);
+  const activeSkin = getSkinDef(
+    selectedCharacter,
+    getEquippedSkin(save, selectedCharacter),
+  );
+  const mapLabel =
+    save.matchSettings.mapId === 'quantum-lab' ? t.mapQuantum : t.mapStarlight;
 
   return (
-    <div className="lobby-root" data-testid="lobby-screen" data-v2-rev={v2ArtRevision}>
+    <div
+      className="lobby-root lobby-kv-minimal"
+      data-testid="lobby-screen"
+      data-v2-rev={v2ArtRevision}
+    >
       <img
         className="lobby-bg-img"
         src={getLobbyBgUrl()}
         alt=""
         draggable={false}
       />
-      <div className="lobby-bg-vignette" />
+      <div className="lobby-bg-vignette minimal" />
 
-      <div className="lobby-content">
-        {/* Top Bar */}
+      <div className="lobby-kv-shell">
+        {/* Minimal Top Header Bar */}
         <header className="lobby-header">
           <div className="lobby-brand">
             <span className="lobby-brand-tag">{t.brandTag}</span>
@@ -78,19 +88,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </div>
 
           <div className="lobby-top-actions">
-            <div className="career-strip">
-              <div className="career-metric">
-                <span>{t.careerMatches}</span>
-                <strong>{save.career.matchesPlayed}</strong>
-              </div>
-              <div className="career-metric">
-                <span>{t.careerWins}</span>
-                <strong>{save.career.wins}</strong>
-              </div>
-              <div className="career-metric">
-                <span>{t.careerCoins}</span>
-                <strong>🪙 {save.career.totalCoinsEarned}</strong>
-              </div>
+            <div className="skin-wallet-pill compact" data-testid="lobby-wallet">
+              <span>🪙</span>
+              <strong>{save.starCoins.toLocaleString()}</strong>
             </div>
 
             <div className="locale-pill-group" role="group" aria-label="Language">
@@ -128,222 +128,135 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               className="pp-btn pp-btn-glass"
               onClick={onToggleMute}
               data-testid="lobby-mute-btn"
+              title={t.bgmLabel}
             >
-              {muted ? `🔇 ${t.soundOff}` : `🔊 ${t.soundOn}`}
+              {muted ? `🔇 BGM` : `🎵 BGM`}
+            </button>
+            <button
+              type="button"
+              className="pp-btn pp-btn-glass"
+              onClick={onToggleFxMute}
+              data-testid="lobby-fx-mute-btn"
+              title={t.fxLabel}
+            >
+              {fxMuted ? `🔕 ${t.fxOff}` : `🔊 ${t.fxOn}`}
             </button>
           </div>
         </header>
 
-        {/* Main 2-Column Stage */}
-        <main className="lobby-main">
-          {/* Selected Character Showcase */}
-          <section
-            className="lobby-showcase"
-            style={{
-              borderColor: `${activeDef.accentColor}88`,
-            }}
-          >
-            <div className="showcase-portrait-wrap">
-              <img
-                className="showcase-portrait"
-                src={getHudPortraitUrl(activeDef.id)}
-                alt={pickText(activeDef.name, locale)}
-                draggable={false}
-              />
-              <div className="showcase-standee-pip" title={pickText(activeDef.name, locale)}>
-                <img
-                  src={getStandeeUrl(activeDef.id)}
-                  alt=""
-                  draggable={false}
-                />
-              </div>
-            </div>
+        {/* Clean Key-Visual Spacer + Minimalist Starry Temple Overlay Menu Dock */}
+        <main className="lobby-kv-dock-stage">
+          <section className="temple-panel lobby-menu-dock">
+            <div className="temple-corner tl" />
+            <div className="temple-corner tr" />
+            <div className="temple-corner bl" />
+            <div className="temple-corner br" />
 
-            <div className="showcase-details">
-              <div>
-                <div className="showcase-name-row">
-                  <h2
-                    className="showcase-name"
-                    style={{ color: activeDef.accentColor }}
+            {/* Compact Instant Character Selector Strip */}
+            <div className="kv-char-header">
+              <div className="kv-char-identity">
+                <strong style={{ color: activeSkin.auraColor }}>
+                  {pickText(activeDef.name, locale)}
+                </strong>
+                <span className="kv-char-title">
+                  {pickText(activeDef.title, locale)}
+                </span>
+                {activeSkin.id !== 'default' && (
+                  <span
+                    className="kv-skin-tag"
+                    style={{ borderColor: activeSkin.auraColor, color: activeSkin.auraColor }}
                   >
-                    {pickText(activeDef.name, locale)}
-                  </h2>
-                  <span className="showcase-title">
-                    {pickText(activeDef.title, locale)}
+                    {activeSkin.emblem} {pickText(activeSkin.name, locale)}
                   </span>
-                </div>
+                )}
               </div>
-
-              {/* Stat Bars */}
-              <div className="stat-bars">
-                <div className="stat-item">
-                  <div className="stat-label-row">
-                    <span>❤️ {t.statHp}</span>
-                    <strong>{activeDef.maxHp}</strong>
-                  </div>
-                  <div className="stat-track">
-                    <div
-                      className="stat-fill"
-                      style={{
-                        width: `${statPercent(activeDef.maxHp, 6, 12)}%`,
-                        background: 'linear-gradient(90deg, #ff5f7e, #ff8fab)',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="stat-item">
-                  <div className="stat-label-row">
-                    <span>⚔️ {t.statAtk}</span>
-                    <strong>{signed(activeDef.atk)}</strong>
-                  </div>
-                  <div className="stat-track">
-                    <div
-                      className="stat-fill"
-                      style={{
-                        width: `${statPercent(activeDef.atk, -2, 3)}%`,
-                        background: 'linear-gradient(90deg, #fb923c, #f43f5e)',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="stat-item">
-                  <div className="stat-label-row">
-                    <span>🛡️ {t.statDef}</span>
-                    <strong>{signed(activeDef.def)}</strong>
-                  </div>
-                  <div className="stat-track">
-                    <div
-                      className="stat-fill"
-                      style={{
-                        width: `${statPercent(activeDef.def, -2, 3)}%`,
-                        background: 'linear-gradient(90deg, #38bdf8, #818cf8)',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="stat-item">
-                  <div className="stat-label-row">
-                    <span>💨 {t.statEva}</span>
-                    <strong>{signed(activeDef.eva)}</strong>
-                  </div>
-                  <div className="stat-track">
-                    <div
-                      className="stat-fill"
-                      style={{
-                        width: `${statPercent(activeDef.eva, -2, 3)}%`,
-                        background: 'linear-gradient(90deg, #34d399, #2dd4bf)',
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Active & Passive Skill Cards */}
-              <div className="skill-cards-col">
-                <div className="skill-box">
-                  <div className="skill-box-head">
-                    <span className="skill-tag active">{t.activeSkill}</span>
-                    <span className="skill-name">
-                      {pickText(activeDef.activeSkillName, locale)}
-                    </span>
-                    <span
-                      style={{
-                        marginLeft: 'auto',
-                        fontSize: 11,
-                        fontWeight: 800,
-                        color: '#ffeaa7',
-                      }}
-                    >
-                      {fmt(t.cooldownTurns, { n: activeDef.skillCooldown })}
-                    </span>
-                  </div>
-                  <p className="skill-desc">
-                    {pickText(activeDef.activeSkillDesc, locale)}
-                  </p>
-                </div>
-
-                <div className="skill-box">
-                  <div className="skill-box-head">
-                    <span className="skill-tag passive">{t.passiveSkill}</span>
-                    <span className="skill-name">
-                      {pickText(activeDef.passiveSkillName, locale)}
-                    </span>
-                  </div>
-                  <p className="skill-desc">
-                    {pickText(activeDef.passiveSkillDesc, locale)}
-                  </p>
-                </div>
+              <div className="kv-char-skill-line">
+                <span className="kv-skill-pill">⚡ {pickText(activeDef.activeSkillName, locale)}</span>
+                <span className="kv-stat-mini">
+                  ❤️{activeDef.maxHp} · ⚔️{activeDef.atk >= 0 ? `+${activeDef.atk}` : activeDef.atk} · 🛡️{activeDef.def >= 0 ? `+${activeDef.def}` : activeDef.def}
+                </span>
               </div>
             </div>
-          </section>
 
-          {/* Right Column: 5-Character Roster + AI Rivals + Start CTAs */}
-          <div className="lobby-right">
-            <section className="roster-panel">
-              <div className="section-label">
-                <span>✨ {t.selectCharacter}</span>
-                <span>5 AI IDOLS</span>
-              </div>
-
-              <div className="roster-grid">
-                {CHARACTER_LIST.map((ch) => {
-                  const isSel = ch.id === selectedCharacter;
-                  return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      className={`roster-card ${isSel ? 'selected' : ''}`}
-                      onClick={() => onSelectCharacter(ch.id)}
-                      data-testid={`select-char-${ch.id}`}
-                      style={isSel ? { borderColor: ch.accentColor } : undefined}
-                    >
-                      <img
-                        src={getAvatarUrl(ch.id)}
-                        alt={pickText(ch.name, locale)}
-                        draggable={false}
-                      />
-                      <span className="roster-card-name">
-                        {pickText(ch.name, locale)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="section-label" style={{ marginTop: 4 }}>
-                <span>🤖 {t.aiRivalsTitle}</span>
-                <span style={{ color: '#b6aed4', fontSize: 11 }}>{t.aiRivalsSub}</span>
-              </div>
-
-              <div className="rivals-preview">
-                {aiRivals.map((rival, idx) => (
-                  <div key={rival.id} className="rival-chip">
+            <div className="kv-roster-strip">
+              {CHARACTER_LIST.map((ch) => {
+                const isSel = ch.id === selectedCharacter;
+                const skin = getSkinDef(ch.id, getEquippedSkin(save, ch.id));
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    className={`kv-roster-pill ${isSel ? 'selected' : ''}`}
+                    onClick={() => onSelectCharacter(ch.id)}
+                    data-testid={`select-char-${ch.id}`}
+                    style={isSel ? { borderColor: skin.auraColor } : undefined}
+                  >
                     <img
-                      src={getStandeeUrl(rival.id)}
-                      alt={pickText(rival.name, locale)}
+                      src={getAvatarUrl(ch.id)}
+                      alt={pickText(ch.name, locale)}
+                      style={{ filter: skin.cssFilter }}
                       draggable={false}
                     />
-                    <div className="rival-chip-info">
-                      <span
-                        className="rival-chip-name"
-                        style={{ color: rival.accentColor }}
-                      >
-                        {pickText(rival.name, locale)}
-                      </span>
-                      <span className="rival-chip-sub">
-                        P{idx + 2} · AI
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
+                    <span>{pickText(ch.name, locale)}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-            {/* Primary Solo CTA + Live Online Multiplayer CTA */}
-            <section className="cta-panel">
+            {/* Quick Setup / Shop / History Bar */}
+            <div className="kv-menu-tools">
+              <button
+                type="button"
+                className="kv-tool-btn"
+                onClick={onOpenAiOpponents}
+                data-testid="lobby-ai-opponents-btn"
+              >
+                <span>🤖 {t.aiModalBtn}</span>
+                <span className="kv-tool-sub">
+                  {save.aiOpponents
+                    .map((id) => pickText(getCharacterDef(id).name, locale))
+                    .join(' · ')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="kv-tool-btn"
+                onClick={onOpenMatchSettings}
+                data-testid="lobby-match-settings-btn"
+              >
+                <span>⚙️ {t.matchSettingsBtn}</span>
+                <span className="kv-tool-sub">
+                  {mapLabel} · {save.matchSettings.levelUpCostMultiplier}x ·{' '}
+                  {save.matchSettings.bossEnabled ? 'Boss ON' : 'Boss OFF'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="kv-tool-btn gold-accent"
+                onClick={onOpenSkinShop}
+                data-testid="lobby-skin-shop-btn"
+              >
+                <span>✨ {t.skinShopBtn}</span>
+                <span className="kv-tool-sub">🪙 {save.starCoins.toLocaleString()}</span>
+              </button>
+
+              <button
+                type="button"
+                className="kv-tool-btn"
+                onClick={onOpenHistory}
+                data-testid="lobby-history-btn"
+              >
+                <span>📜 {t.historyBtn}</span>
+                <span className="kv-tool-sub">
+                  {save.career.wins}W / {save.career.matchesPlayed}M
+                </span>
+              </button>
+            </div>
+
+            {/* Primary Solo & Online CTAs */}
+            <div className="kv-cta-row">
               <button
                 type="button"
                 className="pp-btn pp-btn-gold cta-solo-btn"
@@ -354,20 +267,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 <span className="cta-solo-sub">{t.soloStartSub}</span>
               </button>
 
-              <div className="cta-multi-wrap">
-                <button
-                  type="button"
-                  className="pp-btn pp-btn-cyan cta-multi-btn"
-                  onClick={onOpenMultiplayer}
-                  title={t.multiplayerTooltip}
-                  data-testid="multiplayer-btn"
-                >
-                  <span>🌐 {t.multiplayerBtn}</span>
-                  <span className="cta-multi-sub">{t.multiplayerSub}</span>
-                </button>
-              </div>
-            </section>
-          </div>
+              <button
+                type="button"
+                className="pp-btn pp-btn-cyan cta-multi-btn"
+                onClick={onOpenMultiplayer}
+                title={t.multiplayerTooltip}
+                data-testid="multiplayer-btn"
+              >
+                <span>🌐 {t.multiplayerBtn}</span>
+                <span className="cta-multi-sub">{t.multiplayerSub}</span>
+              </button>
+            </div>
+          </section>
         </main>
       </div>
     </div>

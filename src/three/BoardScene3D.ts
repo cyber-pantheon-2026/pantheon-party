@@ -13,13 +13,19 @@ import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { BOARD_TILES, BOARD_TILE_MAP } from '../../shared/data/board';
-import type { GameState, TileNode } from '../../shared/types';
+import type { GameState, MapId, TileNode } from '../../shared/types';
 import {
   StandeeCharacter3D,
   type StandeeKind,
 } from './StandeeCharacter3D';
 import type { StandeeExpression } from '../systems/artAssets';
 import { ParticleSystem3D } from './ParticleSystem3D';
+import {
+  buildQuantumLabArchitecture,
+  createQuantumCoreMonument,
+  createQuantumFloorTexture,
+  type AnimatedQuantumCoreHandle,
+} from './QuantumLabProps3D';
 import {
   createArmillaryMonument,
   createRoundedGiftBox,
@@ -161,7 +167,7 @@ interface ForkMarker {
 interface TrapMarker {
   id: string;
   tileId: number;
-  kind: 'bomb' | 'tax';
+  kind: 'bomb' | 'tax' | 'freeze';
   group: THREE.Group;
   spinner: THREE.Object3D;
 }
@@ -273,8 +279,11 @@ export class BoardScene3D {
   private lastGamePhase: string | null = null;
 
   private quality: GraphicsQuality = 'balanced';
+  private mapId: MapId = 'starlight-temple';
   private vignetteEffect: VignetteEffect | null = null;
   private keyDirLight: THREE.DirectionalLight | null = null;
+  private quantumCore: AnimatedQuantumCoreHandle | null = null;
+  private quantumFloorTex: THREE.CanvasTexture | null = null;
   private speed: 1 | 2 = 1;
   private disposed = false;
   private rafId = 0;
@@ -396,11 +405,13 @@ export class BoardScene3D {
   constructor(
     container: HTMLElement,
     callbacks: BoardSceneCallbacks,
-    initialQuality: GraphicsQuality = 'balanced'
+    initialQuality: GraphicsQuality = 'balanced',
+    mapId: MapId = 'starlight-temple'
   ) {
     this.container = container;
     this.callbacks = callbacks;
     this.quality = initialQuality;
+    this.mapId = mapId;
 
     const rect = container.getBoundingClientRect();
     this.width = Math.max(2, Math.floor(rect.width || container.clientWidth || 800));
@@ -432,8 +443,13 @@ export class BoardScene3D {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#150e30');
-    this.scene.fog = new THREE.FogExp2('#181038', 0.0072);
+    if (this.mapId === 'quantum-lab') {
+      this.scene.background = new THREE.Color('#061021');
+      this.scene.fog = new THREE.FogExp2('#08162b', 0.0068);
+    } else {
+      this.scene.background = new THREE.Color('#150e30');
+      this.scene.fog = new THREE.FogExp2('#181038', 0.0072);
+    }
 
     // Real PMREM RoomEnvironment IBL for crisp brass/marble/clearcoat specular highlights!
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
@@ -578,9 +594,13 @@ export class BoardScene3D {
   }
 
   private setupPostProcessing(): void {
+    // Enable hardware WebGL2 MSAA (4x) on Standard ('balanced') & Ultra to eliminate jagged edges!
+    const msaaSamples = this.renderer.capabilities.isWebGL2
+      ? Math.min(4, this.renderer.capabilities.maxSamples || 4)
+      : 0;
     const composer = new EffectComposer(this.renderer, {
       frameBufferType: THREE.HalfFloatType,
-      multisampling: 0,
+      multisampling: msaaSamples,
     });
     const renderPass = new RenderPass(this.scene, this.camera);
     // Half-resolution 4-level mipmapBlur Bloom: silky glow at minimal GPU fillrate!
@@ -667,11 +687,15 @@ export class BoardScene3D {
   }
 
   private buildSunburstFloor(): void {
+    const isQuantum = this.mapId === 'quantum-lab';
+    if (isQuantum) {
+      this.quantumFloorTex = createQuantumFloorTexture();
+    }
     const floorGeo = new THREE.CircleGeometry(54, 72);
     const floorMat = new THREE.MeshStandardMaterial({
-      map: this.textures.sunburstFloorTexture,
-      roughness: 0.72,
-      metalness: 0.12,
+      map: isQuantum && this.quantumFloorTex ? this.quantumFloorTex : this.textures.sunburstFloorTexture,
+      roughness: isQuantum ? 0.42 : 0.72,
+      metalness: isQuantum ? 0.35 : 0.12,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -679,10 +703,12 @@ export class BoardScene3D {
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    // Beveled antique-brass outer sanctuary boundary ring
+    // Outer perimeter ring (cryo-cyan conduit in Quantum Lab, antique-brass in Starry Temple)
     const outerRingGeo = new THREE.TorusGeometry(24.8, 0.16, 12, 84);
     const outerRingMat = new THREE.MeshStandardMaterial({
-      color: 0xd9ad4e,
+      color: isQuantum ? 0x22d3ee : 0xd9ad4e,
+      emissive: isQuantum ? 0x0891b2 : 0x000000,
+      emissiveIntensity: isQuantum ? 0.85 : 0,
       roughness: 0.26,
       metalness: 0.82,
     });
@@ -1325,10 +1351,17 @@ export class BoardScene3D {
     this.scene.add(face);
 
     // Grand Rotating Celestial Armillary Sphere floating elegantly above the Sky-Plaza!
-    const armillary = createArmillaryMonument({ scale: 0.96 });
-    armillary.group.position.set(0, medallionY + 3.05, 0);
-    this.scene.add(armillary.group);
-    this.armillaryMonument = armillary;
+    if (this.mapId === 'quantum-lab') {
+      const qCore = createQuantumCoreMonument();
+      qCore.group.position.set(0, medallionY + 2.35, 0);
+      this.scene.add(qCore.group);
+      this.quantumCore = qCore;
+    } else {
+      const armillary = createArmillaryMonument({ scale: 0.96 });
+      armillary.group.position.set(0, medallionY + 3.05, 0);
+      this.scene.add(armillary.group);
+      this.armillaryMonument = armillary;
+    }
 
     // Grand Central Crystal-Shrine Sanctum Core supporting the Tier-2 Starlight Sky-Plaza!
     if (avgCenterElev > 0.6) {
@@ -1473,6 +1506,10 @@ export class BoardScene3D {
   }
 
   private buildDecorativeProps(): void {
+    if (this.mapId === 'quantum-lab') {
+      buildQuantumLabArchitecture(this.staticWorldRoot);
+      return;
+    }
     const placed: Array<{ x: number; z: number; r: number }> = [];
     const floorY = -0.82;
     const staticPropsRoot = this.staticWorldRoot;
@@ -2396,6 +2433,7 @@ export class BoardScene3D {
         false
       );
       actor.isKo = p.isKo;
+      actor.rig.setSkin(p.skinId ?? 'default');
 
       if (!actor.initializedStats) {
         actor.initializedStats = true;
@@ -2644,6 +2682,18 @@ export class BoardScene3D {
         );
         spark.position.set(0.08, 0.36, 0);
         spinner.add(spark);
+      } else if (tr.kind === 'freeze') {
+        const crystal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.28, 0),
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.9,
+            roughness: 0.15,
+            metalness: 0.4,
+          })
+        );
+        spinner.add(crystal);
       } else {
         const coin = new THREE.Mesh(
           new THREE.CylinderGeometry(0.24, 0.24, 0.08, 16),
@@ -3130,6 +3180,9 @@ export class BoardScene3D {
     // 4. Animate Armillary Monument, Warm Temple Lanterns, Warp Chalices, Batched Pillar Rings & Chevrons
     if (this.armillaryMonument) {
       this.armillaryMonument.update(dt, this.elapsedTime);
+    }
+    if (this.quantumCore) {
+      this.quantumCore.update(dt, this.elapsedTime);
     }
     if (this.templeLanterns.length > 0) {
       const lan = this.templeLanterns[0];

@@ -6,6 +6,7 @@ import {
   CARD_LIST,
   CARDS,
   CHARACTER_LIST,
+  CHARACTER_SKINS,
   COMBAT_ATK_CARD_IDS,
   COMBAT_DEF_CARD_IDS,
   FORTUNE_EVENT_PAIRS,
@@ -20,6 +21,7 @@ import {
   getActorPlayerIdForPhase,
   getLevelUpCost,
   getPlayableActionCards,
+  getSkinsForCharacter,
   getTileById,
 } from '../index';
 import type { GameState, RouletteOutcomeId, TileType } from '../types';
@@ -139,18 +141,27 @@ describe('Board graph, 3-tier elevation & geometry integrity (56 tiles)', () => 
 });
 
 describe('Characters, Cards & Roulette/Fortune catalogs', () => {
-  it('defines 5 characters with v2 art paths, 18 cards with artSlots, 10 roulette slices & 9 tarot cards', () => {
+  it('defines 5 characters with v2 art paths, 24 cards with artSlots, 15 skins, 10 roulette slices & 9 tarot cards', () => {
     expect(CHARACTER_LIST).toHaveLength(5);
     for (const ch of CHARACTER_LIST) {
       expect(ch.standeeV2).toBe(`./assets_v2/standee_${ch.id}.webp`);
       expect(ch.avatarV2).toBe(`./assets_v2/avatar_${ch.id}.webp`);
       expect(ch.hudPortraitV2).toBe(`./assets_v2/hud_portrait_${ch.id}.webp`);
+      const skins = getSkinsForCharacter(ch.id);
+      expect(skins).toHaveLength(3);
+      const paid = skins.filter((s) => s.price > 0);
+      expect(paid).toHaveLength(2);
+      for (const s of paid) {
+        expect(s.price).toBeGreaterThanOrEqual(3000);
+        expect(s.price).toBeLessThanOrEqual(5000);
+      }
     }
+    expect(CHARACTER_SKINS).toHaveLength(15);
 
-    expect(CARD_LIST).toHaveLength(18);
-    expect(ACTION_CARD_IDS.length).toBe(12);
-    expect(COMBAT_ATK_CARD_IDS.length).toBe(2);
-    expect(COMBAT_DEF_CARD_IDS.length).toBe(4);
+    expect(CARD_LIST).toHaveLength(24);
+    expect(ACTION_CARD_IDS.length).toBe(16);
+    expect(COMBAT_ATK_CARD_IDS.length).toBe(3);
+    expect(COMBAT_DEF_CARD_IDS.length).toBe(5);
 
     const validSlots = new Set(['attack', 'defend', 'trap', 'heist', 'move', 'chaos']);
     for (const c of CARD_LIST) {
@@ -644,4 +655,92 @@ describe('Full 4-AI simulated matches (zero deadlocks)', () => {
       expect(new Set(finalState.rankings).size).toBe(4);
     }
   );
+});
+
+describe('2.0 Upgrade: Custom Match Rules, New Cards & Mini-Games', () => {
+  it('respects bossEnabled=false and levelUpCostMultiplier (0.5x / 2x / 3x)', () => {
+    const state = createInitialGameState({
+      seed: 4242,
+      mapId: 'quantum-lab',
+      settings: { mapId: 'quantum-lab', bossEnabled: false, levelUpCostMultiplier: 2 },
+      players: [
+        { id: 'p1', name: 'P1', characterId: 'gemini', skinId: 'gemini_astral_sovereign', isAi: false },
+      ],
+    });
+    expect(state.mapId).toBe('quantum-lab');
+    expect(state.settings.bossEnabled).toBe(false);
+    expect(state.players[0].skinId).toBe('gemini_astral_sovereign');
+    expect(getLevelUpCost(state.players[0], 0.5)).toBe(8);
+    expect(getLevelUpCost(state.players[0], 1)).toBe(15);
+    expect(getLevelUpCost(state.players[0], 2)).toBe(30);
+    expect(getLevelUpCost(state.players[0], 3)).toBe(45);
+  });
+
+  it('plays RPS and OOXX mini-games cleanly to completion and advances turn', () => {
+    let state = createInitialGameState({
+      seed: 777,
+      players: [{ id: 'p1', name: 'P1', characterId: 'gemini', isAi: false }],
+    });
+    state.phase = 'minigame';
+    state.pendingMiniGame = {
+      playerId: 'p1',
+      tileId: 4,
+      kind: 'rps',
+      opponentName: { 'zh-TW': '龍娘', en: 'ChatGPT', ja: 'チャット龍娘' },
+      opponentCharacterId: 'chatgpt',
+      playerRps: null,
+      opponentRps: null,
+      outcome: 'pending',
+      coinsDelta: 0,
+      cardsRewarded: 0,
+      summary: null,
+    };
+    state = applyAction(state, 'p1', { type: 'minigame_move', rpsChoice: 'rock' });
+    expect(state.pendingMiniGame?.outcome).not.toBe('pending');
+    state = applyAction(state, 'p1', { type: 'minigame_acknowledge' });
+    expect(state.phase).not.toBe('minigame');
+    expect(state.pendingMiniGame).toBeNull();
+
+    // OOXX mini-game
+    state.phase = 'minigame';
+    state.pendingMiniGame = {
+      playerId: 'p1',
+      tileId: 4,
+      kind: 'ooxx',
+      opponentName: { 'zh-TW': '小克', en: 'Claude', ja: 'クロード' },
+      opponentCharacterId: 'claude',
+      board: Array(9).fill(null),
+      outcome: 'pending',
+      coinsDelta: 0,
+      cardsRewarded: 0,
+      summary: null,
+    };
+    let guard = 0;
+    while (state.pendingMiniGame?.outcome === 'pending' && guard < 10) {
+      const idx = state.pendingMiniGame.board?.findIndex((c) => c === null) ?? 0;
+      state = applyAction(state, 'p1', { type: 'minigame_move', cellIndex: idx });
+      guard += 1;
+    }
+    expect(state.pendingMiniGame?.outcome).not.toBe('pending');
+    state = applyAction(state, 'p1', { type: 'minigame_acknowledge' });
+    expect(state.pendingMiniGame).toBeNull();
+  });
+
+  it('plays new competitive cards: star_shield, quantum_tunnel, mirror_drain, freeze_trap', () => {
+    let state = createInitialGameState({
+      seed: 1234,
+      players: [{ id: 'p1', name: 'P1', characterId: 'gemini', isAi: false }],
+    });
+    state.players[0].hand = ['star_shield', 'quantum_tunnel', 'mirror_drain', 'freeze_trap'];
+    state = applyAction(state, 'p1', { type: 'play_card', cardId: 'star_shield' });
+    expect(state.players[0].shield).toBe(4);
+    state.players[0].hasPlayedActionCardThisTurn = false;
+    state = applyAction(state, 'p1', { type: 'play_card', cardId: 'freeze_trap', tileId: 1 });
+    expect(state.traps.some((tr) => tr.kind === 'freeze')).toBe(true);
+    state.players[0].hasPlayedActionCardThisTurn = false;
+    const rivalId = state.players[1].id;
+    state = applyAction(state, 'p1', { type: 'play_card', cardId: 'quantum_tunnel', targetId: rivalId });
+    expect(state.players[0].tileId).toBe(state.players[1].tileId);
+    expect(state.players[0].tempAtkBonus).toBe(1);
+  });
 });

@@ -378,6 +378,28 @@ describe('PartyRoomController lifecycle', () => {
             });
           }
           break;
+        case 'minigame':
+          if (st.pendingMiniGame?.outcome === 'pending') {
+            h.controller.handleMessage(conn, {
+              type: 'action',
+              action:
+                st.pendingMiniGame.kind === 'rps'
+                  ? { type: 'minigame_move', rpsChoice: 'rock' }
+                  : {
+                      type: 'minigame_move',
+                      cellIndex: Math.max(
+                        0,
+                        st.pendingMiniGame.board?.findIndex((c) => c === null) ?? 0
+                      ),
+                    },
+            });
+          } else {
+            h.controller.handleMessage(conn, {
+              type: 'action',
+              action: { type: 'minigame_acknowledge' },
+            });
+          }
+          break;
         default:
           break;
       }

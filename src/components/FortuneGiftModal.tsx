@@ -223,13 +223,45 @@ export const FortuneGiftModal: React.FC<FortuneGiftModalProps> = ({
     const timer = window.setTimeout(() => {
       setRevealed(true);
       if (isGift && state.pendingGiftBox?.rewardKind === 'funny_bomb') {
-        partyAudio.playSfx('clash');
+        partyAudio.playSfx('damage');
       } else {
-        partyAudio.playSfx('skill');
+        partyAudio.playSfx('event');
       }
     }, delay);
     return () => window.clearTimeout(timer);
   }, [modalKey, hasSandwichOptions, speed, isGift, state.pendingGiftBox?.rewardKind]);
+
+  // Auto-advance Gift Box & Tarot/Chosen Fortune overlays so user is never forced to click Continue
+  useEffect(() => {
+    const autoDelay = speed === 2 ? 1200 : 2000;
+    if (isGift && revealed && state.pendingGiftBox?.playerId === humanPlayerId) {
+      const timer = window.setTimeout(() => onAcknowledgeGift(), autoDelay);
+      return () => window.clearTimeout(timer);
+    }
+    if (
+      isFortune &&
+      state.pendingFortune?.playerId === humanPlayerId &&
+      ((hasSandwichOptions &&
+        (state.pendingFortune.chosenIndex === 0 || state.pendingFortune.chosenIndex === 1)) ||
+        (!hasSandwichOptions && revealed))
+    ) {
+      const timer = window.setTimeout(() => onAcknowledgeFortune(), autoDelay);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [
+    isGift,
+    isFortune,
+    revealed,
+    hasSandwichOptions,
+    state.pendingGiftBox?.playerId,
+    state.pendingFortune?.playerId,
+    state.pendingFortune?.chosenIndex,
+    humanPlayerId,
+    speed,
+    onAcknowledgeGift,
+    onAcknowledgeFortune,
+  ]);
 
   // GSAP bounce when gift box pops open
   useEffect(() => {

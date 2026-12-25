@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getCharacterDef } from '../../shared/index';
+import { getCharacterDef, getSkinDef } from '../../shared/index';
 import type { Locale, PlayerState } from '../../shared/types';
 import { UI_STRINGS, fmt, pickText } from '../i18n/translations';
 import { getAvatarUrl, getHudPortraitUrl } from '../systems/artAssets';
@@ -11,6 +11,7 @@ interface PlayerHudProps {
   locale: Locale;
   v2ArtRevision: number;
   isOnline?: boolean;
+  onInspectPlayer?: (player: PlayerState) => void;
 }
 
 const RANK_LABELS = ['1st', '2nd', '3rd', '4th'];
@@ -40,9 +41,11 @@ const PlayerStackRow: React.FC<{
   isOnline?: boolean;
   locale: Locale;
   v2ArtRevision: number;
-}> = ({ player, rankIndex, isActive, isHuman, isOnline, locale, v2ArtRevision }) => {
+  onInspect?: () => void;
+}> = ({ player, rankIndex, isActive, isHuman, isOnline, locale, v2ArtRevision, onInspect }) => {
   const t = UI_STRINGS[locale];
   const def = getCharacterDef(player.characterId);
+  const skin = getSkinDef(player.characterId, player.skinId);
   const prevCoinsRef = useRef(player.coins);
   const [coinPulse, setCoinPulse] = useState(false);
 
@@ -68,10 +71,13 @@ const PlayerStackRow: React.FC<{
 
   return (
     <div
-      className={`pop-hud-row ${isActive ? 'active-turn' : ''} ${player.isKo ? 'is-ko' : ''}`}
+      className={`pop-hud-row ${isActive ? 'active-turn' : ''} ${player.isKo ? 'is-ko' : ''} ${onInspect ? 'clickable-profile' : ''}`}
       data-testid={`hud-seat-${player.seatIndex}`}
       data-v2-rev={v2ArtRevision}
-      style={{ '--char-accent': def.accentColor } as React.CSSProperties}
+      style={{ '--char-accent': skin.auraColor } as React.CSSProperties}
+      onClick={onInspect}
+      role={onInspect ? 'button' : undefined}
+      tabIndex={onInspect ? 0 : undefined}
     >
       {/* Left Avatar Cluster */}
       <div className="pop-avatar-cluster">
@@ -89,11 +95,14 @@ const PlayerStackRow: React.FC<{
         {/* Thick black-bordered chibi avatar */}
         <div
           className="pop-avatar-frame"
-          style={{ borderColor: isActive ? '#fde047' : '#121024' }}
+          style={{
+            borderColor: isActive ? '#fde047' : skin.id !== 'default' ? skin.auraColor : '#121024',
+          }}
         >
           <img
             src={getAvatarUrl(player.characterId)}
             alt={pickText(def.name, locale)}
+            style={{ filter: skin.cssFilter }}
             draggable={false}
           />
           {player.isKo && <div className="pop-ko-stamp">KO</div>}
@@ -192,9 +201,11 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
   locale,
   v2ArtRevision,
   isOnline = false,
+  onInspectPlayer,
 }) => {
   const human = players.find((p) => p.id === humanPlayerId) ?? players[0];
   const humanDef = getCharacterDef(human.characterId);
+  const humanSkin = getSkinDef(human.characterId, human.skinId);
 
   const prevHpRef = useRef(human.hp);
   const prevLevelRef = useRef(human.level);
@@ -250,6 +261,7 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
             isOnline={isOnline}
             locale={locale}
             v2ArtRevision={v2ArtRevision}
+            onInspect={onInspectPlayer ? () => onInspectPlayer(p) : undefined}
           />
         ))}
       </aside>
@@ -259,13 +271,14 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
         className={`hero-bust-anchor anim-${heroAnim} ${human.isKo ? 'is-ko' : ''}`}
         data-testid="hero-bust-portrait"
         data-v2-rev={v2ArtRevision}
-        style={{ '--char-accent': humanDef.accentColor } as React.CSSProperties}
+        style={{ '--char-accent': humanSkin.auraColor } as React.CSSProperties}
       >
         <div className="hero-bust-aura" />
         <img
           src={getHudPortraitUrl(human.characterId)}
           alt={pickText(humanDef.name, locale)}
           className="hero-bust-img"
+          style={{ filter: humanSkin.cssFilter }}
           draggable={false}
         />
         <div className="hero-bust-stats-pill">

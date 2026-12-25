@@ -10,7 +10,8 @@
 
 import * as THREE from 'three';
 import gsap from 'gsap';
-import type { CharacterId } from '../../shared/types';
+import type { CharacterId, SkinId } from '../../shared/types';
+import { getSkinDef } from '../../shared/data/skins';
 import {
   getBossStandeeUrl,
   getMobStandeeUrl,
@@ -53,6 +54,7 @@ const STANDEE_SIZE: Record<StandeeKind, { w: number; h: number }> = {
 
 const sharedLoader = new THREE.TextureLoader();
 const textureCache = new Map<string, THREE.Texture>();
+const skinnedTextureCache = new Map<string, THREE.Texture>();
 
 function loadCachedTexture(url: string, onReady?: (tex: THREE.Texture) => void): THREE.Texture {
   const existing = textureCache.get(url);
@@ -72,6 +74,68 @@ function loadCachedTexture(url: string, onReady?: (tex: THREE.Texture) => void):
   tex.anisotropy = 8;
   textureCache.set(url, tex);
   return tex;
+}
+
+function getOrBuildSkinnedTexture(
+  baseTex: THREE.Texture,
+  charId: CharacterId,
+  expr: StandeeExpression,
+  skinId: SkinId,
+): THREE.Texture {
+  if (skinId === 'default') return baseTex;
+  const cacheKey = `${charId}:${expr}:${skinId}`;
+  const cached = skinnedTextureCache.get(cacheKey);
+  if (cached) return cached;
+
+  const img = baseTex.image as HTMLImageElement | undefined;
+  if (!img || !img.complete || img.naturalWidth === 0) {
+    return baseTex;
+  }
+
+  const skin = getSkinDef(charId, skinId);
+  const w = img.naturalWidth || 512;
+  const h = img.naturalHeight || 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return baseTex;
+
+  // Pass 1: Luminous skin aura halo behind the standee silhouette
+  ctx.save();
+  ctx.shadowColor = skin.auraColor;
+  ctx.shadowBlur = Math.max(18, Math.round(w * 0.045));
+  ctx.filter = skin.canvasFilter !== 'none' ? skin.canvasFilter : 'none';
+  ctx.drawImage(img, 0, 0, w, h);
+  ctx.restore();
+
+  // Pass 2: Crisp foreground draw with skin color-grading
+  ctx.save();
+  ctx.filter = skin.canvasFilter !== 'none' ? skin.canvasFilter : 'none';
+  ctx.drawImage(img, 0, 0, w, h);
+  ctx.restore();
+
+  // Pass 3: Subtle celestial crown/star crest accent at top-center for Legendary/Epic skins
+  ctx.save();
+  ctx.fillStyle = skin.secondaryColor;
+  ctx.strokeStyle = skin.auraColor;
+  ctx.lineWidth = Math.max(2, Math.round(w * 0.008));
+  ctx.font = `900 ${Math.round(w * 0.11)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.shadowColor = skin.auraColor;
+  ctx.shadowBlur = 14;
+  ctx.fillText(skin.emblem, w * 0.5, h * 0.02);
+  ctx.restore();
+
+  const skinnedTex = new THREE.CanvasTexture(canvas);
+  skinnedTex.colorSpace = THREE.SRGBColorSpace;
+  skinnedTex.minFilter = THREE.LinearMipmapLinearFilter;
+  skinnedTex.magFilter = THREE.LinearFilter;
+  skinnedTex.anisotropy = 8;
+  skinnedTex.needsUpdate = true;
+  skinnedTextureCache.set(cacheKey, skinnedTex);
+  return skinnedTex;
 }
 
 function isPlayableCharacter(kind: StandeeKind): kind is CharacterId {
@@ -96,6 +160,7 @@ export class StandeeCharacter3D {
 
   private animState: StandeeAnimState = 'idle';
   private expression: StandeeExpression = 'normal';
+  private skinId: SkinId = 'default';
   private expressionTimer = 0;
 
   // GSAP-driven animated reaction channels (zero per-frame allocations!)
@@ -195,16 +260,32 @@ export class StandeeCharacter3D {
     this.applyExpressionTexture(this.expression);
   }
 
+  public setSkin(skinId: SkinId): void {
+    if (this.skinId === skinId) return;
+    this.skinId = skinId;
+    if (isPlayableCharacter(this.kind)) {
+      const skin = getSkinDef(this.kind, skinId);
+      const ringMat = this.baseRing.material as THREE.MeshBasicMaterial;
+      ringMat.color.setHex(skin.ringHex);
+      ringMat.opacity = skinId === 'default' ? 0.56 : 0.86;
+      ringMat.needsUpdate = true;
+    }
+    this.applyExpressionTexture(this.expression);
+  }
+
   private applyExpressionTexture(expr: StandeeExpression): void {
     const url = this.resolveUrl(expr);
-    const tex = loadCachedTexture(url, (loaded) => {
-      if (this.expression === expr) {
-        this.cardMat.map = loaded;
-        this.cardMat.needsUpdate = true;
-      }
-    });
-    this.cardMat.map = tex;
-    this.cardMat.needsUpdate = true;
+    const applyTex = (baseTex: THREE.Texture) => {
+      if (this.expression !== expr) return;
+      const finalTex =
+        isPlayableCharacter(this.kind) && this.skinId !== 'default'
+          ? getOrBuildSkinnedTexture(baseTex, this.kind, expr, this.skinId)
+          : baseTex;
+      this.cardMat.map = finalTex;
+      this.cardMat.needsUpdate = true;
+    };
+    const tex = loadCachedTexture(url, applyTex);
+    applyTex(tex);
   }
 
   public getExpression(): StandeeExpression {

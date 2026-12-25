@@ -257,6 +257,69 @@ export interface UiStrings {
   cloudLastSync: string;
   cloudNever: string;
   cloudClose: string;
+  // 2.0 Upgrade strings
+  fxOn: string;
+  fxOff: string;
+  bgmLabel: string;
+  fxLabel: string;
+  settingsTitle: string;
+  closeBtn: string;
+  confirmExitTitle: string;
+  confirmExitDesc: string;
+  confirmExitYes: string;
+  confirmExitNo: string;
+  aiModalBtn: string;
+  aiModalTitle: string;
+  aiModalSub: string;
+  aiSlotLabel: string;
+  aiRandomize: string;
+  aiSaveClose: string;
+  matchSettingsBtn: string;
+  matchSettingsTitle: string;
+  mapSelectLabel: string;
+  mapStarlight: string;
+  mapStarlightDesc: string;
+  mapQuantum: string;
+  mapQuantumDesc: string;
+  bossToggleLabel: string;
+  bossToggleOn: string;
+  bossToggleOff: string;
+  starCostMultLabel: string;
+  skinShopBtn: string;
+  skinShopTitle: string;
+  skinWalletLabel: string;
+  skinOwned: string;
+  skinEquipped: string;
+  skinEquipBtn: string;
+  skinBuyBtn: string;
+  skinNotEnough: string;
+  skinTierDefault: string;
+  skinTierEpic: string;
+  skinTierLegendary: string;
+  historyBtn: string;
+  historyTitle: string;
+  historyEmpty: string;
+  profileTitle: string;
+  profileRecentMatches: string;
+  modeSolo: string;
+  modeOnline: string;
+  pausedTitle: string;
+  pausedSub: string;
+  resumeBtn: string;
+  pauseHintHost: string;
+  chatTitle: string;
+  chatPlaceholder: string;
+  chatSend: string;
+  chatEmpty: string;
+  miniRpsTitle: string;
+  miniOoxxTitle: string;
+  miniRock: string;
+  miniPaper: string;
+  miniScissors: string;
+  miniWin: string;
+  miniDraw: string;
+  miniLose: string;
+  miniAutoNext: string;
   // Tile names (all 14 tile types!)
   tileNames: Record<TileType, string>;
 }
@@ -351,9 +414,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     bossActiveBanner: '⚠ 黑皮衣老黃已現身棋盤！',
     bossHunting: '追殺目標：{name}',
     speedLabel: '倍速',
-    qualityFast: '3D: 60 FPS 順暢',
-    qualityBalanced: '3D: 標準',
-    qualityUltra: '3D: 極致',
+    qualityFast: '順暢',
+    qualityBalanced: '標準',
+    qualityUltra: '極致',
     recenterBtn: '置中 (Space)',
     backToLobby: '大廳',
     confirmBackLobby: '確定要離開目前對局並返回大廳嗎？',
@@ -487,6 +550,68 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     cloudLastSync: '上次同步',
     cloudNever: '尚未同步',
     cloudClose: '關閉',
+    fxOn: '音效開',
+    fxOff: '靜音 FX',
+    bgmLabel: '背景音樂',
+    fxLabel: '戰鬥與介面音效',
+    settingsTitle: '遊戲設定',
+    closeBtn: '關閉',
+    confirmExitTitle: '確定返回大廳？',
+    confirmExitDesc: '目前對局進度將不會保留，確定要離開嗎？',
+    confirmExitYes: '確定離開',
+    confirmExitNo: '繼續對局',
+    aiModalBtn: 'AI 對手',
+    aiModalTitle: '自訂 3 位 AI 對手',
+    aiModalSub: '自由挑選本局對戰的 AI 少女陣容。',
+    aiSlotLabel: '對手 P{n}',
+    aiRandomize: '隨機陣容',
+    aiSaveClose: '確認陣容',
+    matchSettingsBtn: '對局規則',
+    matchSettingsTitle: '自訂對局與地圖規則',
+    mapSelectLabel: '選擇 3D 棋盤地圖',
+    mapStarlight: '星穹神殿',
+    mapStarlightDesc: '三層懸浮星殿與星軌天橋',
+    mapQuantum: '量子電腦實驗室',
+    mapQuantumDesc: '超導伺服器機櫃、光纖電纜與量子核心',
+    bossToggleLabel: '召喚黑皮衣老黃 BOSS',
+    bossToggleOn: '開啟（第 10 回合降臨）',
+    bossToggleOff: '關閉（純粹玩家對決）',
+    starCostMultLabel: '升星費用倍率',
+    skinShopBtn: '造型商店',
+    skinShopTitle: '星幣造型典藏館',
+    skinWalletLabel: '持有星幣',
+    skinOwned: '已擁有',
+    skinEquipped: '裝備中',
+    skinEquipBtn: '裝備造型',
+    skinBuyBtn: '購買',
+    skinNotEnough: '星幣不足',
+    skinTierDefault: '原典',
+    skinTierEpic: '星殿典藏',
+    skinTierLegendary: '神話傳說',
+    historyBtn: '戰績紀錄',
+    historyTitle: '個人檔案與對戰紀錄',
+    historyEmpty: '尚無對戰紀錄，完成一場對局即可保存至本機與雲端！',
+    profileTitle: '選手檔案',
+    profileRecentMatches: '近期對戰紀錄',
+    modeSolo: '單人',
+    modeOnline: '連線',
+    pausedTitle: '對局已暫停',
+    pausedSub: '由房主暫停對局（房主可按 P 繼續）',
+    resumeBtn: '繼續對局',
+    pauseHintHost: '按 P 暫停',
+    chatTitle: '聊天室',
+    chatPlaceholder: '輸入訊息...',
+    chatSend: '發送',
+    chatEmpty: '尚無訊息，跟大家打聲招呼吧！',
+    miniRpsTitle: '星穹猜拳對決',
+    miniOoxxTitle: '量子井字棋挑戰',
+    miniRock: '石頭',
+    miniPaper: '布',
+    miniScissors: '剪刀',
+    miniWin: '勝利！',
+    miniDraw: '平手！',
+    miniLose: '惜敗！',
+    miniAutoNext: '即將自動繼續…',
     tileNames: {
       home: '升星之家',
       coins_plus: '星幣補給',
@@ -593,9 +718,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     bossActiveBanner: '⚠ BOSS JENSEN IS ON THE BOARD!',
     bossHunting: 'Hunting: {name}',
     speedLabel: 'Speed',
-    qualityFast: '3D: 60 FPS',
-    qualityBalanced: '3D: Balanced',
-    qualityUltra: '3D: Ultra',
+    qualityFast: 'Smooth',
+    qualityBalanced: 'Std',
+    qualityUltra: 'Ultra',
     recenterBtn: 'Recenter (Space)',
     backToLobby: 'Lobby',
     confirmBackLobby: 'Leave the current match and return to lobby?',
@@ -729,6 +854,68 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     cloudLastSync: 'Last Sync',
     cloudNever: 'Never',
     cloudClose: 'Close',
+    fxOn: 'FX On',
+    fxOff: 'Mute FX',
+    bgmLabel: 'Background Music',
+    fxLabel: 'Sound Effects (FX)',
+    settingsTitle: 'Game Settings',
+    closeBtn: 'Close',
+    confirmExitTitle: 'Return to Lobby?',
+    confirmExitDesc: 'Current match progress will be lost. Leave this match?',
+    confirmExitYes: 'Leave Match',
+    confirmExitNo: 'Stay',
+    aiModalBtn: 'AI Rivals',
+    aiModalTitle: 'Customize 3 AI Opponents',
+    aiModalSub: 'Choose which AI idols will join your Solo match.',
+    aiSlotLabel: 'Rival P{n}',
+    aiRandomize: 'Randomize',
+    aiSaveClose: 'Confirm Lineup',
+    matchSettingsBtn: 'Match Rules',
+    matchSettingsTitle: 'Map & Match Rules',
+    mapSelectLabel: 'Select 3D Board Map',
+    mapStarlight: 'Starlight Temple',
+    mapStarlightDesc: 'Three-tier celestial temple & sky bridges',
+    mapQuantum: 'Quantum Computer Lab',
+    mapQuantumDesc: 'Server racks, glowing fiber cables & quantum core',
+    bossToggleLabel: 'Summon Boss Jensen Huang',
+    bossToggleOn: 'Enabled (Arrives Turn 10)',
+    bossToggleOff: 'Disabled (Pure PvP / AI)',
+    starCostMultLabel: 'Star-Up Cost Multiplier',
+    skinShopBtn: 'Skin Shop',
+    skinShopTitle: 'Star Coin Skin Boutique',
+    skinWalletLabel: 'Star Coins',
+    skinOwned: 'Owned',
+    skinEquipped: 'Equipped',
+    skinEquipBtn: 'Equip',
+    skinBuyBtn: 'Buy',
+    skinNotEnough: 'Insufficient Coins',
+    skinTierDefault: 'Classic',
+    skinTierEpic: 'Temple Vault',
+    skinTierLegendary: 'Mythic',
+    historyBtn: 'Match History',
+    historyTitle: 'Profile & Match History',
+    historyEmpty: 'No match records yet. Finish a match to save locally & to Google Drive!',
+    profileTitle: 'Player Profile',
+    profileRecentMatches: 'Recent Matches',
+    modeSolo: 'Solo',
+    modeOnline: 'Online',
+    pausedTitle: 'Match Paused',
+    pausedSub: 'Paused by Host (Host can press P to resume)',
+    resumeBtn: 'Resume Match',
+    pauseHintHost: 'P: Pause',
+    chatTitle: 'Room Chat',
+    chatPlaceholder: 'Type a message...',
+    chatSend: 'Send',
+    chatEmpty: 'No messages yet. Say hello!',
+    miniRpsTitle: 'Astral Rock-Paper-Scissors',
+    miniOoxxTitle: 'Quantum Tic-Tac-Toe',
+    miniRock: 'Rock',
+    miniPaper: 'Paper',
+    miniScissors: 'Scissors',
+    miniWin: 'Victory!',
+    miniDraw: 'Draw!',
+    miniLose: 'Defeat!',
+    miniAutoNext: 'Continuing automatically...',
     tileNames: {
       home: 'Star Home',
       coins_plus: 'Coin Bonus',
@@ -835,9 +1022,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     bossActiveBanner: '⚠ ボス「革ジャン老黄」降臨中！',
     bossHunting: '標的：{name}',
     speedLabel: '速度',
-    qualityFast: '3D: 60 FPS 軽量',
-    qualityBalanced: '3D: 標準',
-    qualityUltra: '3D: 最高',
+    qualityFast: '快適',
+    qualityBalanced: '標準',
+    qualityUltra: '最高',
     recenterBtn: '中央復帰 (Space)',
     backToLobby: 'ロビー',
     confirmBackLobby: '現在の対局を終了してロビーに戻りますか？',
@@ -971,6 +1158,68 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     cloudLastSync: '最終同期',
     cloudNever: '未同期',
     cloudClose: '閉じる',
+    fxOn: '効果音ON',
+    fxOff: '効果音OFF',
+    bgmLabel: 'BGM',
+    fxLabel: '効果音 (FX)',
+    settingsTitle: 'ゲーム設定',
+    closeBtn: '閉じる',
+    confirmExitTitle: 'ロビーに戻りますか？',
+    confirmExitDesc: '進行中の対戦データは失われます。終了しますか？',
+    confirmExitYes: 'ロビーへ戻る',
+    confirmExitNo: '続ける',
+    aiModalBtn: 'AI対戦相手',
+    aiModalTitle: 'AI対戦相手カスタマイズ',
+    aiModalSub: 'ソロ対戦に登場する3人のAIメンバーを選択します。',
+    aiSlotLabel: '相手 P{n}',
+    aiRandomize: 'ランダム',
+    aiSaveClose: '確定する',
+    matchSettingsBtn: 'ルール設定',
+    matchSettingsTitle: 'マップ＆対戦ルール設定',
+    mapSelectLabel: '3Dボードマップ選択',
+    mapStarlight: '星穹神殿',
+    mapStarlightDesc: '三層構造の星殿とスカイブリッジ',
+    mapQuantum: '量子コンピュータ研究所',
+    mapQuantumDesc: 'サーバーラック、光ケーブル、量子コア',
+    bossToggleLabel: '革ジャン黄CEOボス召喚',
+    bossToggleOn: 'ON（10ターン目に降臨）',
+    bossToggleOff: 'OFF（純粋対戦モード）',
+    starCostMultLabel: 'レベルアップ費用倍率',
+    skinShopBtn: 'スキンショップ',
+    skinShopTitle: 'スターコイン・スキンショップ',
+    skinWalletLabel: '所持スターコイン',
+    skinOwned: '所持済み',
+    skinEquipped: '装備中',
+    skinEquipBtn: '装備する',
+    skinBuyBtn: '購入',
+    skinNotEnough: 'コイン不足',
+    skinTierDefault: 'クラシック',
+    skinTierEpic: '星殿秘蔵',
+    skinTierLegendary: '神話級',
+    historyBtn: '対戦履歴',
+    historyTitle: 'プロフィール＆対戦履歴',
+    historyEmpty: '対戦履歴がまだありません。試合を終えると自動保存されます！',
+    profileTitle: 'プレイヤー情報',
+    profileRecentMatches: '最近の対戦履歴',
+    modeSolo: 'ソロ',
+    modeOnline: 'オンライン',
+    pausedTitle: '一時停止中',
+    pausedSub: 'ホストが一時停止中（Pキーで再開）',
+    resumeBtn: '再開する',
+    pauseHintHost: 'P: 一時停止',
+    chatTitle: 'チャット',
+    chatPlaceholder: 'メッセージを入力...',
+    chatSend: '送信',
+    chatEmpty: 'メッセージはまだありません。',
+    miniRpsTitle: '星穹じゃんけん対決',
+    miniOoxxTitle: '量子○×ゲーム対決',
+    miniRock: 'グー',
+    miniPaper: 'パー',
+    miniScissors: 'チョキ',
+    miniWin: '勝利！',
+    miniDraw: '引き分け！',
+    miniLose: '敗北…',
+    miniAutoNext: 'まもなく自動で進行します…',
     tileNames: {
       home: 'スターホーム',
       coins_plus: 'コイン獲得',

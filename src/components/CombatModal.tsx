@@ -147,6 +147,17 @@ export const CombatModal: React.FC<CombatModalProps> = ({
     setSelectedDefCard(undefined);
   }, [combat?.id, combat?.step]);
 
+  // Auto-advance resolved combat smoothly (still clickable immediately!)
+  useEffect(() => {
+    if (!combat || combat.step !== 'resolved') return undefined;
+    const actor = getActorPlayerIdForPhase(state);
+    if (actor !== humanPlayerId) return undefined;
+    const timer = window.setTimeout(() => {
+      onDispatch({ type: 'combat_acknowledge' });
+    }, 2400);
+    return () => window.clearTimeout(timer);
+  }, [combat?.id, combat?.step, state, humanPlayerId, onDispatch, combat]);
+
   if (!combat) return null;
 
   const t = UI_STRINGS[locale];

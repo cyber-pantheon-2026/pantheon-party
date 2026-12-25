@@ -14,11 +14,21 @@ export type SfxName =
   | 'card'
   | 'skill'
   | 'clash'
+  | 'attack'
+  | 'damage'
   | 'evade'
   | 'ko'
   | 'levelup'
   | 'boss'
   | 'victory'
+  | 'roulette_tick'
+  | 'roulette_win'
+  | 'event'
+  | 'minigame_win'
+  | 'minigame_lose'
+  | 'chat'
+  | 'pause'
+  | 'countdown_tick'
   | 'click';
 
 const BGM_URLS: Record<BgmTrack, string> = {
@@ -30,6 +40,7 @@ const BGM_URLS: Record<BgmTrack, string> = {
 class PartyAudioEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private fxMuted = false;
   private currentTrack: BgmTrack | null = null;
   private htmlAudio: HTMLAudioElement | null = null;
   private bgmAvailability: Partial<Record<BgmTrack, boolean>> = {};
@@ -70,6 +81,14 @@ class PartyAudioEngine {
 
   isMuted(): boolean {
     return this.muted;
+  }
+
+  setFxMuted(muted: boolean): void {
+    this.fxMuted = muted;
+  }
+
+  isFxMuted(): boolean {
+    return this.fxMuted;
   }
 
   private ensureContext(): AudioContext | null {
@@ -205,49 +224,65 @@ class PartyAudioEngine {
   }
 
   playSfx(name: SfxName): void {
-    if (this.muted) return;
+    if (this.fxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
     switch (name) {
       case 'click':
-        this.playToneAt(now, 660, 'sine', 0.05, 0.07);
+        this.playToneAt(now, 740, 'triangle', 0.038, 0.065);
+        this.playToneAt(now + 0.015, 1120, 'sine', 0.03, 0.04);
         break;
       case 'dice':
-        for (let i = 0; i < 4; i++) {
-          this.playToneAt(now + i * 0.045, 320 + i * 95 + (i % 2) * 50, 'triangle', 0.05, 0.08);
+        for (let i = 0; i < 5; i++) {
+          const t = now + i * 0.042;
+          this.playToneAt(t, 360 + i * 110 + (i % 2) * 65, 'triangle', 0.045, 0.085);
+          this.playNoiseBurst(t, 0.025, 1800, 0.05);
         }
         break;
       case 'hop':
-        this.playSweep(now, 440, 680, 'sine', 0.08, 0.09);
+        this.playSweep(now, 440, 720, 'sine', 0.08, 0.085);
         break;
       case 'coin':
-        this.playToneAt(now, 987.77, 'sine', 0.08, 0.1);
-        this.playToneAt(now + 0.07, 1318.51, 'sine', 0.16, 0.11);
+        this.playToneAt(now, 987.77, 'sine', 0.075, 0.1);
+        this.playToneAt(now + 0.065, 1318.51, 'sine', 0.16, 0.11);
+        this.playToneAt(now + 0.11, 1975.53, 'triangle', 0.12, 0.05);
         break;
       case 'card':
-        this.playSweep(now, 300, 720, 'triangle', 0.09, 0.08);
+        this.playNoiseBurst(now, 0.06, 2600, 0.065);
+        this.playSweep(now, 340, 860, 'triangle', 0.085, 0.075);
         break;
       case 'skill':
-        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-          this.playToneAt(now + idx * 0.055, f, 'triangle', 0.16, 0.09);
+        [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, idx) => {
+          this.playToneAt(now + idx * 0.05, f, 'triangle', 0.16, 0.085);
         });
         break;
+      case 'attack':
+        this.playNoiseBurst(now, 0.09, 2200, 0.09);
+        this.playSweep(now, 880, 180, 'sawtooth', 0.14, 0.1);
+        this.playToneAt(now + 0.05, 220, 'square', 0.09, 0.07);
+        break;
+      case 'damage':
+        this.playNoiseBurst(now, 0.12, 650, 0.12);
+        this.playSweep(now, 210, 65, 'sawtooth', 0.2, 0.13);
+        break;
       case 'clash':
-        this.playSweep(now, 260, 90, 'sawtooth', 0.18, 0.13);
-        this.playToneAt(now + 0.04, 150, 'square', 0.12, 0.09);
+        this.playNoiseBurst(now, 0.1, 1500, 0.09);
+        this.playSweep(now, 300, 95, 'sawtooth', 0.18, 0.12);
+        this.playToneAt(now + 0.035, 165, 'square', 0.12, 0.085);
         break;
       case 'evade':
-        this.playSweep(now, 520, 1180, 'sine', 0.15, 0.1);
+        this.playSweep(now, 520, 1280, 'sine', 0.15, 0.095);
         break;
       case 'ko':
-        this.playSweep(now, 360, 75, 'sawtooth', 0.32, 0.14);
-        this.playToneAt(now + 0.12, 110, 'square', 0.25, 0.11);
+        this.playNoiseBurst(now, 0.18, 700, 0.11);
+        this.playSweep(now, 380, 70, 'sawtooth', 0.32, 0.13);
+        this.playToneAt(now + 0.12, 110, 'square', 0.25, 0.1);
         break;
       case 'levelup':
-        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
-          this.playToneAt(now + idx * 0.08, f, 'triangle', 0.22, 0.11);
+        [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, idx) => {
+          this.playToneAt(now + idx * 0.075, f, 'triangle', 0.22, 0.1);
         });
         break;
       case 'boss':
@@ -257,10 +292,73 @@ class PartyAudioEngine {
         break;
       case 'victory':
         [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.51].forEach((f, idx) => {
-          this.playToneAt(now + idx * 0.1, f, 'triangle', 0.28, 0.12);
+          this.playToneAt(now + idx * 0.1, f, 'triangle', 0.28, 0.11);
         });
         break;
+      case 'roulette_tick':
+        this.playToneAt(now, 1050, 'triangle', 0.025, 0.06);
+        break;
+      case 'roulette_win':
+        [587.33, 739.99, 880.0, 1174.66].forEach((f, idx) => {
+          this.playToneAt(now + idx * 0.065, f, 'triangle', 0.2, 0.1);
+        });
+        break;
+      case 'event':
+        [659.25, 880.0, 1174.66].forEach((f, idx) => {
+          this.playToneAt(now + idx * 0.06, f, 'sine', 0.18, 0.085);
+        });
+        break;
+      case 'minigame_win':
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          this.playToneAt(now + idx * 0.065, f, 'triangle', 0.2, 0.1);
+        });
+        break;
+      case 'minigame_lose':
+        [392.0, 349.23, 311.13].forEach((f, idx) => {
+          this.playToneAt(now + idx * 0.09, f, 'sawtooth', 0.16, 0.07);
+        });
+        break;
+      case 'chat':
+        this.playToneAt(now, 880, 'sine', 0.05, 0.05);
+        this.playToneAt(now + 0.045, 1174.66, 'sine', 0.06, 0.045);
+        break;
+      case 'pause':
+        this.playToneAt(now, 523.25, 'triangle', 0.07, 0.07);
+        this.playToneAt(now + 0.06, 392.0, 'triangle', 0.1, 0.07);
+        break;
+      case 'countdown_tick':
+        this.playToneAt(now, 920, 'sine', 0.04, 0.055);
+        break;
     }
+  }
+
+  private playNoiseBurst(
+    startTime: number,
+    duration: number,
+    filterFreq: number,
+    volume: number,
+  ): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(filterFreq, startTime);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(startTime);
+    src.stop(startTime + duration + 0.01);
   }
 
   private playTone(freq: number, type: OscillatorType, duration: number, volume: number): void {

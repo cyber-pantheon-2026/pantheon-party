@@ -124,7 +124,8 @@ export function GameBoard3D({
           onChooseBranch: (tileId) => onChooseBranchRef.current(tileId),
           onForkProjections: handleForkProjections,
         },
-        quality
+        quality,
+        state.mapId
       );
       sceneRef.current = scene3d;
       setWebglError(null);
@@ -142,9 +143,9 @@ export function GameBoard3D({
         sceneRef.current = null;
       }
     };
-    // Mount once; dynamic props are synced via dedicated effects below
+    // Rebuild 3D world cleanly if mapId changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [state.mapId]);
 
   // Sync game state, speed, and v2 art revision
   useEffect(() => {
