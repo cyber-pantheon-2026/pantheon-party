@@ -6,6 +6,42 @@ import type {
   RouletteSliceDef,
 } from '../types';
 
+/** Right-side (3 o'clock) pointer angle in standard SVG coordinates (0° = +X right, clockwise). */
+export const ROULETTE_POINTER_ANGLE_DEG = 0;
+
+/**
+ * Computes the clockwise SVG rotation (in degrees) needed so that the center of
+ * `outcomeIndex` lands directly under the right-side (3 o'clock / 0°) pointer.
+ */
+export function computeRouletteTargetRotation(
+  outcomeIndex: number,
+  sliceCount: number,
+  fullSpins = 5
+): number {
+  const safeCount = Math.max(1, sliceCount);
+  const idx = ((outcomeIndex % safeCount) + safeCount) % safeCount;
+  const sliceDeg = 360 / safeCount;
+  const centerOfWedge = idx * sliceDeg + sliceDeg / 2;
+  const alignOffset =
+    (((ROULETTE_POINTER_ANGLE_DEG - centerOfWedge) % 360) + 360) % 360;
+  return fullSpins * 360 + alignOffset;
+}
+
+/**
+ * Given a clockwise wheel rotation (in degrees), returns the slice index
+ * currently positioned directly under the right-side (3 o'clock / 0°) pointer.
+ */
+export function getRouletteSliceIndexAtPointer(
+  rotationDeg: number,
+  sliceCount: number
+): number {
+  const safeCount = Math.max(1, sliceCount);
+  const sliceDeg = 360 / safeCount;
+  const localAngleAtPointer =
+    (((ROULETTE_POINTER_ANGLE_DEG - rotationDeg) % 360) + 360) % 360;
+  return Math.floor(localAngleAtPointer / sliceDeg) % safeCount;
+}
+
 /**
  * 10 hilarious, balanced, trilingual Fortune Roulette slices for Pantheon Party 3D.
  */

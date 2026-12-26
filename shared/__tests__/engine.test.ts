@@ -13,11 +13,13 @@ import {
   FORTUNE_TAROT_DECK,
   HOME_TILE_IDS,
   LEVEL_UP_COSTS,
+  ROULETTE_POINTER_ANGLE_DEG,
   ROULETTE_SLICES,
   applyAction,
   assessPlayerStandings,
   choosePriorityRival,
   computeAiAction,
+  computeRouletteTargetRotation,
   createInitialGameState,
   findNextStepToward,
   findShortestPathDistance,
@@ -25,6 +27,7 @@ import {
   getBoardForMap,
   getLevelUpCost,
   getPlayableActionCards,
+  getRouletteSliceIndexAtPointer,
   getSkinsForCharacter,
   getTileById,
   scoreRivalThreat,
@@ -1040,5 +1043,23 @@ describe('AI Leader-Targeting & Spare-the-Underdog strategy', () => {
       type: 'combat_attacker_roll',
       cardId: undefined,
     });
+  });
+
+  it('maps right-side (3 o’clock / 0°) roulette pointer angle to exact winning slice for every sector', () => {
+    expect(ROULETTE_POINTER_ANGLE_DEG).toBe(0);
+    const total = ROULETTE_SLICES.length;
+    const sliceDeg = 360 / total;
+
+    for (let idx = 0; idx < total; idx++) {
+      const targetDeg = computeRouletteTargetRotation(idx, total, 5);
+      // Must perform at least 5 full clockwise spins
+      expect(targetDeg).toBeGreaterThanOrEqual(5 * 360);
+      // Inverse mapping under right-side (0°) pointer must land on exact idx
+      expect(getRouletteSliceIndexAtPointer(targetDeg, total)).toBe(idx);
+      // Verify wedge center + targetDeg === 0° (mod 360) so radial label is horizontal at 3 o'clock!
+      const wedgeCenter = idx * sliceDeg + sliceDeg / 2;
+      const worldAngle = (((wedgeCenter + targetDeg) % 360) + 360) % 360;
+      expect(Math.min(worldAngle, 360 - worldAngle)).toBeLessThan(1e-6);
+    }
   });
 });

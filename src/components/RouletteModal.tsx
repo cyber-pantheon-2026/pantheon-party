@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { ROULETTE_SLICES, getCharacterDef } from '../../shared/index';
+import {
+  ROULETTE_SLICES,
+  computeRouletteTargetRotation,
+  getCharacterDef,
+} from '../../shared/index';
 import type { GameState, Locale, RouletteSliceDef } from '../../shared/types';
 import { UI_STRINGS, fmt, pickText } from '../i18n/translations';
 import { partyAudio } from '../systems/audio';
@@ -14,13 +18,14 @@ interface RouletteModalProps {
   onAcknowledge: () => void;
 }
 
-const WHEEL_SIZE = 420;
+const WHEEL_SIZE = 540;
 const CX = WHEEL_SIZE / 2;
 const CY = WHEEL_SIZE / 2;
-const RADIUS = 178;
+const RADIUS = 232;
 
+/** Standard SVG polar coordinates: 0° = right (3 o'clock), increasing clockwise. */
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  const rad = (angleDeg * Math.PI) / 180;
   return {
     x: cx + r * Math.cos(rad),
     y: cy + r * Math.sin(rad),
@@ -63,12 +68,12 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
       setSpinComplete(false);
       prevOutcomeKeyRef.current = '';
       if (wheelGroupRef.current) {
-        gsap.set(wheelGroupRef.current, { rotation: 0, svgOrigin: `${CX} ${CY}` });
+        wheelGroupRef.current.setAttribute('transform', `rotate(0 ${CX} ${CY})`);
       }
     }
   }, [pending?.playerId, pending?.tileId, pending?.spun]);
 
-  // Animate GSAP wheel spin accurately onto pending.outcomeIndex
+  // Animate GSAP wheel spin accurately onto pending.outcomeIndex aligned with right (3 o'clock / 0°) pointer
   useEffect(() => {
     if (!pending || !pending.spun || pending.outcomeIndex === null) return undefined;
     const outcomeKey = `${pending.playerId}-${pending.tileId}-${pending.outcomeIndex}-${state.actionSeq}`;
@@ -76,10 +81,11 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
     prevOutcomeKeyRef.current = outcomeKey;
 
     setSpinComplete(false);
-    const idx = ((pending.outcomeIndex % sliceCount) + sliceCount) % sliceCount;
-    const centerOfWedge = idx * sliceDeg + sliceDeg / 2;
-    const fullSpins = 5;
-    const targetRotation = fullSpins * 360 + (360 - centerOfWedge);
+    const targetRotation = computeRouletteTargetRotation(
+      pending.outcomeIndex,
+      sliceCount,
+      5
+    );
     const spinDuration = speed === 2 ? 1.35 : 2.85;
 
     const animState = { deg: 0 };
@@ -103,13 +109,19 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
           if (pointerRef.current) {
             gsap.fromTo(
               pointerRef.current,
-              { rotate: -22 },
+              { rotate: -18 },
               { rotate: 0, duration: 0.14, ease: 'elastic.out(1.2, 0.4)' },
             );
           }
         }
       },
       onComplete: () => {
+        if (wheelGroupRef.current) {
+          wheelGroupRef.current.setAttribute(
+            'transform',
+            `rotate(${targetRotation.toFixed(2)} ${CX} ${CY})`,
+          );
+        }
         setSpinComplete(true);
         partyAudio.playSfx('roulette_win');
       },
@@ -145,7 +157,7 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
 
   // 20 decorative carnival bulbs around rim
   const rimBulbs = Array.from({ length: 20 }, (_, i) => {
-    const pos = polarToCartesian(CX, CY, RADIUS + 16, i * 18);
+    const pos = polarToCartesian(CX, CY, RADIUS + 18, i * 18);
     return { ...pos, even: i % 2 === 0, idx: i };
   });
 
@@ -162,17 +174,22 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
 
         {/* Carnival Wheel Stage */}
         <div className="roulette-stage">
-          {/* Top Gold Pointer Peg */}
-          <div ref={pointerRef} className="roulette-pointer" aria-hidden="true">
-            <svg viewBox="0 0 46 56" width="46" height="56">
+          {/* Right-Side (3 o'clock / 0°) Gold Pointer Peg */}
+          <div
+            ref={pointerRef}
+            className="roulette-pointer roulette-pointer-right"
+            data-testid="roulette-pointer"
+            aria-hidden="true"
+          >
+            <svg viewBox="0 0 64 50" width="64" height="50">
               <path
-                d="M23 52 L5 14 C3 8 8 3 14 3 L32 3 C38 3 43 8 41 14 Z"
+                d="M4 25 L48 6 C54 4 60 9 60 15 L60 35 C60 41 54 46 48 44 Z"
                 fill="#fde047"
                 stroke="#121024"
-                strokeWidth="4"
+                strokeWidth="4.5"
                 strokeLinejoin="round"
               />
-              <circle cx="23" cy="15" r="5.5" fill="#ff2e88" stroke="#121024" strokeWidth="2.5" />
+              <circle cx="44" cy="25" r="6" fill="#ff2e88" stroke="#121024" strokeWidth="2.8" />
             </svg>
           </div>
 
@@ -186,18 +203,18 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
             <circle
               cx={CX}
               cy={CY}
-              r={RADIUS + 26}
+              r={RADIUS + 30}
               fill="#1b1438"
               stroke="#121024"
-              strokeWidth="6"
+              strokeWidth="7"
             />
             <circle
               cx={CX}
               cy={CY}
-              r={RADIUS + 22}
+              r={RADIUS + 25}
               fill="none"
               stroke="#fde047"
-              strokeWidth="3.5"
+              strokeWidth="4"
             />
 
             {/* Blinking Marquee Bulbs */}
@@ -206,53 +223,55 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
                 key={b.idx}
                 cx={b.x}
                 cy={b.y}
-                r={5.2}
+                r={5.8}
                 className={`roulette-bulb ${b.even ? 'a' : 'b'}`}
               />
             ))}
 
             {/* Rotating Wedges Group */}
-            <g ref={wheelGroupRef}>
+            <g ref={wheelGroupRef} data-testid="roulette-wheel-group">
               {slices.map((slice, idx) => {
                 const midAngle = idx * sliceDeg + sliceDeg / 2;
-                const iconPos = polarToCartesian(CX, CY, RADIUS * 0.72, midAngle);
-                const labelPos = polarToCartesian(CX, CY, RADIUS * 0.45, midAngle);
                 const isWinner =
                   spinComplete && pending.outcomeIndex === idx;
+                const labelText = pickText(slice.label, locale);
                 return (
-                  <g key={slice.id}>
+                  <g key={slice.id} data-slice-index={idx}>
                     <path
                       d={wedgePath(idx, sliceCount)}
                       fill={slice.color}
                       stroke="#121024"
-                      strokeWidth={isWinner ? '5' : '3'}
-                      opacity={spinComplete && !isWinner ? 0.65 : 1}
+                      strokeWidth={isWinner ? '5.5' : '3.5'}
+                      opacity={spinComplete && !isWinner ? 0.62 : 1}
                     />
-                    <text
-                      x={iconPos.x}
-                      y={iconPos.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize="24"
-                      transform={`rotate(${midAngle} ${iconPos.x} ${iconPos.y})`}
-                    >
-                      {slice.icon}
-                    </text>
-                    <text
-                      x={labelPos.x}
-                      y={labelPos.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize="10.5"
-                      fontWeight="900"
-                      fill="#ffffff"
-                      stroke="#121024"
-                      strokeWidth="3"
-                      paintOrder="stroke"
-                      transform={`rotate(${midAngle} ${labelPos.x} ${labelPos.y})`}
-                    >
-                      {pickText(slice.label, locale).slice(0, 7)}
-                    </text>
+                    {/* Radial Label + Icon aligned along sector radius (horizontal at 3 o'clock pointer!) */}
+                    <g transform={`rotate(${midAngle} ${CX} ${CY})`}>
+                      <text
+                        x={CX + RADIUS * 0.50}
+                        y={CY}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={locale === 'en' ? '15.5' : '17'}
+                        fontWeight="900"
+                        fill="#ffffff"
+                        stroke="#121024"
+                        strokeWidth="4.8"
+                        strokeLinejoin="round"
+                        paintOrder="stroke"
+                        className="roulette-slice-label"
+                      >
+                        {labelText}
+                      </text>
+                      <text
+                        x={CX + RADIUS * 0.84}
+                        y={CY}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize="26"
+                      >
+                        {slice.icon}
+                      </text>
+                    </g>
                   </g>
                 );
               })}
@@ -261,17 +280,17 @@ export const RouletteModal: React.FC<RouletteModalProps> = ({
               <circle
                 cx={CX}
                 cy={CY}
-                r="30"
+                r="38"
                 fill="#fde047"
                 stroke="#121024"
-                strokeWidth="4.5"
+                strokeWidth="5"
               />
               <text
                 x={CX}
                 y={CY + 1}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fontSize="24"
+                fontSize="28"
                 fontWeight="900"
                 fill="#121024"
               >
