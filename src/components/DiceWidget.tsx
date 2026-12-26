@@ -41,7 +41,7 @@ export const DiceWidget: React.FC<DiceWidgetProps> = ({
   useEffect(() => {
     if (lastRollSeq === 0) return;
     setAnimating(true);
-    const id = window.setTimeout(() => setAnimating(false), 480);
+    const id = window.setTimeout(() => setAnimating(false), 1480);
     return () => window.clearTimeout(id);
   }, [lastRollSeq]);
 

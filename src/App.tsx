@@ -291,9 +291,18 @@ export const App: React.FC = () => {
     () => typeof window !== 'undefined' && window.innerWidth <= 900,
   );
   const [activeBannerCutIn, setActiveBannerCutIn] = useState<CutInEvent | null>(null);
+  const [diceRevealOverlay, setDiceRevealOverlay] = useState<{
+    seq: number;
+    dice: number[];
+    total: number;
+    rollerName: string;
+    isHighRoll: boolean;
+  } | null>(null);
+  const [diceMoveGateSeq, setDiceMoveGateSeq] = useState<number | null>(null);
 
   const recordedMatchRef = useRef<number | null>(null);
   const lastCutInSeqRef = useRef<number>(0);
+  const lastMoveDiceSeqRef = useRef<number>(0);
   const cameraApiRef = useRef<BoardCameraApi | null>(null);
   const stateRef = useRef<GameState | null>(null);
   stateRef.current = gameState;
@@ -1456,6 +1465,55 @@ export const App: React.FC = () => {
     gameState,
   ]);
 
+  // Sequential Dice Gate: wait for 3D/2D dice to fully settle (~680ms), THEN pop the
+  // golden number reveal burst and hold for a full ~0.85s, THEN release the movement gate
+  // so characters strictly step forward only after the reveal completes (Solo + Online synced!)
+  useEffect(() => {
+    const roll = gameState?.lastDiceRoll;
+    if (screen !== 'game' || !gameState || !roll || roll.purpose !== 'move') {
+      if (screen !== 'game') {
+        lastMoveDiceSeqRef.current = 0;
+        setDiceMoveGateSeq(null);
+        setDiceRevealOverlay(null);
+      }
+      return undefined;
+    }
+    if (roll.seq === lastMoveDiceSeqRef.current) return undefined;
+    lastMoveDiceSeqRef.current = roll.seq;
+
+    const sf = speed === 2 ? 0.56 : 1.0;
+    const settleMs = Math.round(680 * sf);
+    const holdMs = Math.round(850 * sf);
+    setDiceMoveGateSeq(roll.seq);
+
+    const roller = gameState.players.find((p) => p.id === roll.rollerId);
+    const rollerName = roller
+      ? roller.name || pickText(getCharacterDef(roller.characterId).name, locale)
+      : '';
+    const isHighRoll = roll.total >= 6 || roll.dice.includes(6);
+
+    let hideTimer: number | null = null;
+    const showTimer = window.setTimeout(() => {
+      partyAudio.playSfx(isHighRoll ? 'levelup' : 'event');
+      setDiceRevealOverlay({
+        seq: roll.seq,
+        dice: roll.dice,
+        total: roll.total,
+        rollerName,
+        isHighRoll,
+      });
+      hideTimer = window.setTimeout(() => {
+        setDiceRevealOverlay((prev) => (prev?.seq === roll.seq ? null : prev));
+        setDiceMoveGateSeq((prev) => (prev === roll.seq ? null : prev));
+      }, holdMs);
+    }, settleMs);
+
+    return () => {
+      window.clearTimeout(showTimer);
+      if (hideTimer !== null) window.clearTimeout(hideTimer);
+    };
+  }, [screen, gameState?.lastDiceRoll?.seq, speed, locale]);
+
   // Step-by-step movement animation loop AND AI automatic turn execution loop
   // (Runs in Solo mode AND on Authoritative Online Host; Guests render synced state!)
   useEffect(() => {
@@ -1471,6 +1529,15 @@ export const App: React.FC = () => {
 
     // 1. Step-by-step moving animation for BOTH human and AI
     if (gameState.phase === 'moving') {
+      const roll = gameState.lastDiceRoll;
+      // Hold strictly until the chained dice settle + 0.85s golden reveal finishes!
+      if (
+        roll &&
+        roll.purpose === 'move' &&
+        (diceMoveGateSeq === roll.seq || lastMoveDiceSeqRef.current !== roll.seq)
+      ) {
+        return undefined;
+      }
       const stepDelay = speed === 2 ? 120 : 240;
       const timer = window.setTimeout(() => {
         const activeId = gameState.players[gameState.activePlayerIndex]?.id;
@@ -1533,7 +1600,7 @@ export const App: React.FC = () => {
     }
 
     return undefined;
-  }, [screen, gameState, isPaused, speed, isOnlineGuest, executeLocalAction]);
+  }, [screen, gameState, isPaused, speed, isOnlineGuest, diceMoveGateSeq, executeLocalAction]);
 
   // Clear inline card/skill picker whenever phase leaves turn_start
   useEffect(() => {
@@ -2346,6 +2413,32 @@ export const App: React.FC = () => {
       {mpNotice && (
         <div className="mp-hud-notice" role="status" data-testid="mp-hud-notice">
           {mpNotice}
+        </div>
+      )}
+
+      {/* DICE SETTLED GOLDEN NUMBER REVEAL BURST (~0.85s hold before stepping!) */}
+      {diceRevealOverlay && (
+        <div
+          key={diceRevealOverlay.seq}
+          className={`dice-reveal-burst ${diceRevealOverlay.isHighRoll ? 'is-high' : ''}`}
+          data-testid="dice-reveal-burst"
+          aria-live="polite"
+        >
+          <div className="dice-reveal-ring" aria-hidden="true" />
+          <div className="dice-reveal-flare" aria-hidden="true" />
+          <div className="dice-reveal-card">
+            {diceRevealOverlay.rollerName && (
+              <div className="dice-reveal-who">🎲 {diceRevealOverlay.rollerName}</div>
+            )}
+            <div className="dice-reveal-num" data-testid="dice-reveal-total">
+              {diceRevealOverlay.total}
+            </div>
+            {diceRevealOverlay.dice.length > 1 && (
+              <div className="dice-reveal-breakdown">
+                {diceRevealOverlay.dice.join(' + ')}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

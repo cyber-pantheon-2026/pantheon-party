@@ -3029,8 +3029,8 @@ export class BoardScene3D {
         { x: 1.16, y: 1.16, z: 1.16, duration: 0.12 * sf, yoyo: true, repeat: 1 },
         0.68 * sf
       );
-      // Smooth fade-out after display hold
-      const fadeStart = 1.55 * sf;
+      // Smooth fade-out right after the ~0.85s number reveal hold finishes
+      const fadeStart = 1.56 * sf;
       tl.to(mesh.position, { y: landingPos.y + 0.75, duration: 0.34 * sf }, fadeStart);
       tl.to(mesh.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.34 * sf, ease: 'power2.in' }, fadeStart);
       tl.to(ringMat, { opacity: 0, duration: 0.3 * sf }, fadeStart);
