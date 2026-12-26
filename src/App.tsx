@@ -407,25 +407,47 @@ export const App: React.FC = () => {
     }
   }, [screen, hasBossAlive, isInCombat]);
 
-  // Trigger kinetic Banner Flash Cut-In whenever gameState.lastCutIn.seq increments
+  // 1. Trigger kinetic Banner Flash Cut-In whenever gameState.lastCutIn.seq increments
   useEffect(() => {
     const cutIn = gameState?.lastCutIn;
-    if (!cutIn || cutIn.seq <= lastCutInSeqRef.current) return undefined;
+    if (!cutIn || cutIn.seq <= lastCutInSeqRef.current) return;
     lastCutInSeqRef.current = cutIn.seq;
     // Skip banner flash if interactive duel prompt is already up for local human
     if (
       gameState?.phase === 'prompt_duel' &&
       gameState.pendingDuel?.attackerId === myPlayerId
     ) {
-      return undefined;
+      return;
     }
     setActiveBannerCutIn(cutIn);
-    const duration = speed === 2 ? 900 : 1450;
+  }, [gameState?.lastCutIn, gameState?.phase, gameState?.pendingDuel?.attackerId, myPlayerId]);
+
+  // 2. Bulletproof auto-dismiss timer (decoupled from phase changes so it can NEVER be cancelled early!)
+  const bannerDurationMs = speed === 2 ? 1250 : 2000;
+  useEffect(() => {
+    if (!activeBannerCutIn) return undefined;
+    const activeSeq = activeBannerCutIn.seq;
     const timer = window.setTimeout(() => {
-      setActiveBannerCutIn((curr) => (curr?.seq === cutIn.seq ? null : curr));
-    }, duration);
+      setActiveBannerCutIn((curr) => (curr?.seq === activeSeq ? null : curr));
+    }, bannerDurationMs);
     return () => window.clearTimeout(timer);
-  }, [gameState?.lastCutIn, gameState?.phase, gameState?.pendingDuel?.attackerId, myPlayerId, speed]);
+  }, [activeBannerCutIn?.seq, bannerDurationMs]);
+
+  // 3. Turn / active-player / turn-end safety guard: force-clear any residual Cut-In banner
+  const prevTurnKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (!gameState) {
+      prevTurnKeyRef.current = '';
+      setActiveBannerCutIn(null);
+      return;
+    }
+    const turnKey = `${gameState.turn}:${gameState.activePlayerIndex}`;
+    const turnChanged = prevTurnKeyRef.current !== '' && prevTurnKeyRef.current !== turnKey;
+    prevTurnKeyRef.current = turnKey;
+    if (turnChanged || gameState.phase === 'game_over') {
+      setActiveBannerCutIn(null);
+    }
+  }, [gameState?.turn, gameState?.activePlayerIndex, gameState?.phase]);
 
   // Bind Spacebar to recenter the 3D camera & Host `P` key to pause/resume in Multiplayer!
   useEffect(() => {
@@ -2585,6 +2607,7 @@ export const App: React.FC = () => {
               : null
           }
           bannerEvent={isHumanDuelPrompt ? null : activeBannerCutIn}
+          bannerDurationMs={bannerDurationMs}
           state={gameState}
           locale={locale}
           speed={speed}

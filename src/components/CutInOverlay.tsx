@@ -20,6 +20,7 @@ interface CutInOverlayProps {
   } | null;
   /** Banner flash mode: Skill / Boss / Roulette / Fortune / Duel hype */
   bannerEvent?: CutInEvent | null;
+  bannerDurationMs?: number;
   state: GameState;
   locale: Locale;
   speed: 1 | 2;
@@ -70,6 +71,7 @@ const THEMES: Record<CutInEvent['kind'], CutInTheme> = {
 export const CutInOverlay: React.FC<CutInOverlayProps> = ({
   duelPrompt,
   bannerEvent,
+  bannerDurationMs = 2000,
   state,
   locale,
   speed,
@@ -321,6 +323,13 @@ export const CutInOverlay: React.FC<CutInOverlayProps> = ({
               {headline && <div className="cutin-banner-headline">{headline}</div>}
               {subline && <div className="cutin-banner-subline">{subline}</div>}
               <div className="cutin-skip-hint">{t.cutInTapSkip}</div>
+              <div className="cutin-auto-bar" aria-hidden="true">
+                <div
+                  key={bannerEvent?.seq ?? 'cutin'}
+                  className="cutin-auto-bar-fill"
+                  style={{ animationDuration: `${bannerDurationMs}ms` }}
+                />
+              </div>
             </div>
           )}
         </div>
