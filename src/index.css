@@ -5437,6 +5437,12 @@ button:disabled {
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
+  overflow: hidden;
+}
+
+.lobby-kv-shell > .lobby-header {
+  position: relative;
+  z-index: 6;
 }
 
 .lobby-kv-dock-stage {
@@ -6463,18 +6469,18 @@ button:disabled {
 }
 
 /* =========================================================
-   LOBBY CENTER INTERACTIVE CHARACTER SHOWCASE
+   LOBBY CENTER INTERACTIVE CHARACTER SHOWCASE (~1.8x Hero Scale)
 ========================================================= */
 .lobby-hero-showcase {
   position: relative;
   z-index: 3;
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-height: 280px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  min-height: 220px;
-  padding-top: 12px;
-  margin-bottom: -14px;
+  margin-top: -18px;
+  margin-bottom: -48px;
   overflow: visible;
   pointer-events: none;
 }
@@ -6482,21 +6488,21 @@ button:disabled {
 .lobby-hero-fx {
   position: absolute;
   left: 50%;
-  bottom: 24px;
+  bottom: 18px;
   transform: translateX(-50%);
-  width: min(460px, 86vw);
-  height: min(420px, 46dvh);
+  width: min(720px, 92vw);
+  height: min(640px, 70dvh);
   pointer-events: none;
 }
 
 .lobby-hero-halo {
   position: absolute;
-  inset: 8% 12% 0;
+  inset: 4% 8% 0;
   border-radius: 50%;
   background: radial-gradient(
     circle at 50% 56%,
-    color-mix(in srgb, var(--hero-aura, #a78bfa) 46%, transparent) 0%,
-    color-mix(in srgb, var(--hero-accent, #7dd3fc) 20%, transparent) 44%,
+    color-mix(in srgb, var(--hero-aura, #a78bfa) 48%, transparent) 0%,
+    color-mix(in srgb, var(--hero-accent, #7dd3fc) 22%, transparent) 46%,
     transparent 74%
   );
   animation: lobbyHaloPulse 4.6s ease-in-out infinite;
@@ -6506,8 +6512,8 @@ button:disabled {
 .lobby-hero-showcase.tier-legendary .lobby-hero-halo {
   background: radial-gradient(
     circle at 50% 54%,
-    color-mix(in srgb, var(--hero-aura, #fbbf24) 62%, transparent) 0%,
-    color-mix(in srgb, var(--hero-accent, #f472b6) 26%, transparent) 48%,
+    color-mix(in srgb, var(--hero-aura, #fbbf24) 64%, transparent) 0%,
+    color-mix(in srgb, var(--hero-accent, #f472b6) 28%, transparent) 48%,
     transparent 76%
   );
 }
@@ -6517,29 +6523,29 @@ button:disabled {
   left: 50%;
   top: 52%;
   border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--hero-aura, #a78bfa) 42%, transparent);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--hero-aura, #a78bfa) 30%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--hero-aura, #a78bfa) 44%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--hero-aura, #a78bfa) 32%, transparent);
   pointer-events: none;
 }
 
 .lobby-hero-orbit.orbit-outer {
-  width: min(360px, 74vw);
-  height: min(360px, 74vw);
-  max-height: 360px;
-  margin-left: calc(min(360px, 74vw) / -2);
-  margin-top: calc(min(360px, 74vw) / -2);
+  width: min(560px, 84vw);
+  height: min(560px, 84vw);
+  max-height: 560px;
+  margin-left: calc(min(560px, 84vw) / -2);
+  margin-top: calc(min(560px, 84vw) / -2);
   border-style: dashed;
-  animation: lobbyOrbitSpin 28s linear infinite;
+  animation: lobbyOrbitSpin 30s linear infinite;
 }
 
 .lobby-hero-orbit.orbit-inner {
-  width: min(270px, 56vw);
-  height: min(270px, 56vw);
-  max-height: 270px;
-  margin-left: calc(min(270px, 56vw) / -2);
-  margin-top: calc(min(270px, 56vw) / -2);
-  border-color: color-mix(in srgb, var(--hero-aura, #a78bfa) 58%, #ffffff 18%);
-  animation: lobbyOrbitSpinRev 19s linear infinite;
+  width: min(420px, 64vw);
+  height: min(420px, 64vw);
+  max-height: 420px;
+  margin-left: calc(min(420px, 64vw) / -2);
+  margin-top: calc(min(420px, 64vw) / -2);
+  border-color: color-mix(in srgb, var(--hero-aura, #a78bfa) 60%, #ffffff 18%);
+  animation: lobbyOrbitSpinRev 20s linear infinite;
 }
 
 .lobby-hero-motes {
@@ -6550,11 +6556,11 @@ button:disabled {
 
 .lobby-hero-mote {
   position: absolute;
-  bottom: 12%;
+  bottom: 14%;
   border-radius: 50%;
   background: var(--hero-aura, #e0f2fe);
   box-shadow:
-    0 0 10px var(--hero-aura, #a78bfa),
+    0 0 12px var(--hero-aura, #a78bfa),
     0 0 4px #ffffff;
   opacity: 0;
   animation: lobbyMoteRise 4.8s ease-in-out infinite;
@@ -6566,7 +6572,7 @@ button:disabled {
   pointer-events: auto;
   background: transparent;
   border: none;
-  padding: 0 14px;
+  padding: 0 18px;
   margin: 0;
   cursor: pointer;
   display: inline-flex;
@@ -6587,7 +6593,7 @@ button:disabled {
 }
 
 .lobby-hero-motion {
-  transform-origin: 50% 92%;
+  transform-origin: 50% 94%;
   animation: lobbyHeroBreathe 4.2s ease-in-out infinite;
   will-change: transform;
 }
@@ -6606,23 +6612,24 @@ button:disabled {
 
 .lobby-hero-portrait {
   display: block;
-  height: clamp(265px, 43dvh, 430px);
+  height: clamp(430px, 66dvh, 640px);
+  max-height: calc(100dvh - 300px);
   width: auto;
-  max-width: min(440px, 86vw);
+  max-width: min(740px, 94vw);
   object-fit: contain;
   user-select: none;
   transition: transform 0.16s ease, filter 0.24s ease;
 }
 
 .lobby-hero-trigger:hover .lobby-hero-portrait {
-  transform: translateY(-4px) scale(1.02);
+  transform: translateY(-4px) scale(1.015);
 }
 
 /* Cute Tap Starlight Sparks */
 .lobby-tap-sparks {
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 42%;
   width: 0;
   height: 0;
   z-index: 5;
@@ -6633,11 +6640,11 @@ button:disabled {
   position: absolute;
   left: 0;
   top: 0;
-  font-size: 20px;
+  font-size: 24px;
   line-height: 1;
   color: var(--hero-aura, #fde047);
   text-shadow:
-    0 0 12px var(--hero-aura, #fde047),
+    0 0 14px var(--hero-aura, #fde047),
     0 0 4px #ffffff;
   animation: lobbyTapSparkFly 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -6645,18 +6652,18 @@ button:disabled {
 /* Cute Interactive Speech Bubble */
 .lobby-hero-bubble {
   position: absolute;
-  z-index: 6;
-  top: 12px;
-  left: 50%;
+  z-index: 7;
+  top: 18px;
+  left: calc(50% + min(240px, 23vw));
   transform: translateX(-50%);
-  max-width: min(360px, 84vw);
-  padding: 9px 16px;
+  max-width: min(320px, 42vw);
+  padding: 10px 16px;
   border-radius: 18px;
-  background: rgba(15, 11, 36, 0.92);
+  background: rgba(15, 11, 36, 0.94);
   border: 1.5px solid color-mix(in srgb, var(--hero-aura, #fde047) 75%, #ffffff 15%);
   box-shadow:
-    0 10px 26px rgba(6, 4, 20, 0.6),
-    0 0 20px color-mix(in srgb, var(--hero-aura, #fde047) 35%, transparent);
+    0 10px 26px rgba(6, 4, 20, 0.62),
+    0 0 22px color-mix(in srgb, var(--hero-aura, #fde047) 36%, transparent);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6669,14 +6676,14 @@ button:disabled {
 .lobby-hero-bubble::after {
   content: '';
   position: absolute;
-  left: 50%;
+  left: 24px;
   bottom: -7px;
   width: 12px;
   height: 12px;
-  background: rgba(15, 11, 36, 0.94);
+  background: rgba(15, 11, 36, 0.95);
   border-right: 1.5px solid color-mix(in srgb, var(--hero-aura, #fde047) 75%, #ffffff 15%);
   border-bottom: 1.5px solid color-mix(in srgb, var(--hero-aura, #fde047) 75%, #ffffff 15%);
-  transform: translateX(-50%) rotate(45deg);
+  transform: rotate(45deg);
 }
 
 .lobby-hero-bubble-name {
@@ -6824,22 +6831,42 @@ button:disabled {
 
 @media (max-width: 900px) {
   .lobby-hero-showcase {
-    min-height: 185px;
-    padding-top: 46px;
-    margin-bottom: -10px;
+    min-height: 225px;
+    margin-top: -4px;
+    padding-top: 38px;
+    margin-bottom: -24px;
   }
   .lobby-hero-portrait {
-    height: clamp(148px, 22dvh, 198px);
-    max-width: 74vw;
+    height: clamp(225px, 31dvh, 275px);
+    max-height: calc(100dvh - 495px);
+    max-width: 88vw;
   }
   .lobby-hero-fx {
-    height: min(200px, 24dvh);
+    width: 92vw;
+    height: min(290px, 34dvh);
     bottom: 6px;
+  }
+  .lobby-hero-orbit.orbit-outer {
+    width: min(300px, 78vw);
+    height: min(300px, 78vw);
+    margin-left: calc(min(300px, 78vw) / -2);
+    margin-top: calc(min(300px, 78vw) / -2);
+  }
+  .lobby-hero-orbit.orbit-inner {
+    width: min(230px, 60vw);
+    height: min(230px, 60vw);
+    margin-left: calc(min(230px, 60vw) / -2);
+    margin-top: calc(min(230px, 60vw) / -2);
   }
   .lobby-hero-bubble {
     top: -4px;
-    padding: 5px 12px;
+    left: 50%;
     max-width: 90vw;
+    padding: 5px 12px;
+  }
+  .lobby-hero-bubble::after {
+    left: 50%;
+    transform: translateX(-50%) rotate(45deg);
   }
   .lobby-hero-bubble-text {
     font-size: 11.5px;
