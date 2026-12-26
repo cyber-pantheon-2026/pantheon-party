@@ -1,6 +1,6 @@
 import {
-  HOME_TILE_IDS,
   findShortestPathDistance,
+  getBoardForMap,
   getTileById,
 } from './data/board';
 import { getCardDef } from './data/cards';
@@ -11,12 +11,12 @@ import {
   getPlayableActionCards,
   getPlayableCombatCards,
 } from './engine';
-import type { CardId, ClientAction, GameState, PlayerState } from './types';
+import type { CardId, ClientAction, GameState, MapId, PlayerState } from './types';
 
-function findNearestHomeDistance(tileId: number): number {
+function findNearestHomeDistance(tileId: number, mapId?: MapId): number {
   let best = Number.POSITIVE_INFINITY;
-  for (const homeId of HOME_TILE_IDS) {
-    const d = findShortestPathDistance(tileId, homeId);
+  for (const homeId of getBoardForMap(mapId).homeTileIds) {
+    const d = findShortestPathDistance(tileId, homeId, mapId);
     if (d < best) best = d;
   }
   return best;
@@ -47,7 +47,7 @@ function chooseTurnStartAction(
   const rivals = getRivals(state, player.id);
   const levelCost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
   const canAffordLevelUp = player.level < 3 && player.coins >= levelCost;
-  const distToHome = findNearestHomeDistance(player.tileId);
+  const distToHome = findNearestHomeDistance(player.tileId, state.mapId);
 
   // 1. Character Active Skill when off cooldown & advantageous
   if (!player.hasUsedSkillThisTurn && player.skillCooldownLeft === 0) {
@@ -73,7 +73,7 @@ function chooseTurnStartAction(
         const target = chooseBestRivalForAttack(rivals);
         if (target) {
           // If AI can level up and rival is right next to a Home while AI is far, swap!
-          const targetHomeDist = findNearestHomeDistance(target.tileId);
+          const targetHomeDist = findNearestHomeDistance(target.tileId, state.mapId);
           if (canAffordLevelUp && distToHome > 6 && targetHomeDist <= 3) {
             return { type: 'use_skill', mode: 'swap', targetId: target.id };
           }
@@ -84,7 +84,7 @@ function chooseTurnStartAction(
       case 'chatgpt': {
         // Use when a rival is within 6 steps ahead or player has healthy HP
         const closeRival = rivals.some(
-          (r) => findShortestPathDistance(player.tileId, r.tileId) <= 6
+          (r) => findShortestPathDistance(player.tileId, r.tileId, state.mapId) <= 6
         );
         if (closeRival || player.hp >= 6) {
           return { type: 'use_skill' };
@@ -197,8 +197,8 @@ function chooseBranchAction(
 
   for (const optionId of pending.options) {
     let score = 0;
-    const tile = getTileById(optionId);
-    const homeDist = findNearestHomeDistance(optionId);
+    const tile = getTileById(optionId, state.mapId);
+    const homeDist = findNearestHomeDistance(optionId, state.mapId);
 
     // 1. Strongly prioritize nearest Home when ready to Level Up
     if (canLevelUp) {
@@ -209,7 +209,7 @@ function chooseBranchAction(
 
     // 2. Avoid Boss Jensen if carrying lots of coins or low HP
     if (boss) {
-      const bossDist = findShortestPathDistance(optionId, boss.tileId);
+      const bossDist = findShortestPathDistance(optionId, boss.tileId, state.mapId);
       if (bossDist <= 2 && (player.coins >= 14 || player.hp <= 5)) {
         score -= 45;
       }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BOARD_TILE_MAP } from '../../shared/data/board';
+import { getBoardForMap } from '../../shared/data/board';
 import type { GameState, Locale, TileType } from '../../shared/types';
 import { UI_STRINGS } from '../i18n/translations';
 import {
@@ -260,7 +260,7 @@ export function GameBoard3D({
           }}
         >
           {branchOptions.map((tileId) => {
-            const tile = BOARD_TILE_MAP.get(tileId);
+            const tile = getBoardForMap(state.mapId).tileMap.get(tileId);
             const label = tile ? getTileLabel(tile.type, locale) : `#${tileId}`;
             return (
               <button

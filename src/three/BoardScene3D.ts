@@ -18,7 +18,7 @@ import {
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { BOARD_TILES, BOARD_TILE_MAP } from '../../shared/data/board';
+import { getBoardForMap, type BoardDefinition } from '../../shared/data/board';
 import type { GameState, MapId, TileNode } from '../../shared/types';
 import {
   StandeeCharacter3D,
@@ -286,6 +286,7 @@ export class BoardScene3D {
 
   private quality: GraphicsQuality = 'balanced';
   private mapId: MapId = 'starlight-temple';
+  private boardDef: BoardDefinition = getBoardForMap('starlight-temple');
   private vignetteEffect: VignetteEffect | null = null;
   private keyDirLight: THREE.DirectionalLight | null = null;
   private quantumCore: AnimatedQuantumCoreHandle | null = null;
@@ -418,6 +419,7 @@ export class BoardScene3D {
     this.callbacks = callbacks;
     this.quality = initialQuality;
     this.mapId = mapId;
+    this.boardDef = getBoardForMap(mapId);
 
     const rect = container.getBoundingClientRect();
     this.width = Math.max(2, Math.floor(rect.width || container.clientWidth || 800));
@@ -712,15 +714,16 @@ export class BoardScene3D {
 
   private computeBoardMetrics(): void {
     this.tilePositions.clear();
-    for (const tile of BOARD_TILES) {
+    const tiles = this.boardDef.tiles;
+    for (const tile of tiles) {
       this.tilePositions.set(tile.id, tileToWorld(tile));
     }
 
     let minDist = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < BOARD_TILES.length; i++) {
-      const a = this.tilePositions.get(BOARD_TILES[i].id)!;
-      for (let j = i + 1; j < BOARD_TILES.length; j++) {
-        const b = this.tilePositions.get(BOARD_TILES[j].id)!;
+    for (let i = 0; i < tiles.length; i++) {
+      const a = this.tilePositions.get(tiles[i].id)!;
+      for (let j = i + 1; j < tiles.length; j++) {
+        const b = this.tilePositions.get(tiles[j].id)!;
         const d = Math.hypot(a.x - b.x, a.z - b.z);
         if (d > 0.1 && d < minDist) {
           minDist = d;
@@ -765,36 +768,46 @@ export class BoardScene3D {
   }
 
   private buildTrackPlatformsAndCrystalPillars(): void {
-    // STRICT Lit PBR Standard Materials (emissive: 0x000000) catching RoomEnvironment IBL + baked soft shadows!
+    const isQuantum = this.mapId === 'quantum-lab';
+    const tiles = this.boardDef.tiles;
+    const tileMap = this.boardDef.tileMap;
+
+    // Distinct architectural materials: Cryo-Circuit Cyan/Violet for Quantum Lab vs Marble/Brass for Temple
     const deckTopMat = new THREE.MeshStandardMaterial({
-      color: 0x3d2e78,
-      roughness: 0.28,
-      metalness: 0.16,
+      color: isQuantum ? 0x0d213d : 0x3d2e78,
+      roughness: isQuantum ? 0.25 : 0.28,
+      metalness: isQuantum ? 0.42 : 0.16,
     });
     const highDeckTopMat = new THREE.MeshStandardMaterial({
-      color: 0x4c3796,
-      roughness: 0.24,
-      metalness: 0.2,
+      color: isQuantum ? 0x1a2e63 : 0x4c3796,
+      emissive: isQuantum ? 0x082f49 : 0x000000,
+      emissiveIntensity: isQuantum ? 0.32 : 0,
+      roughness: isQuantum ? 0.22 : 0.24,
+      metalness: isQuantum ? 0.48 : 0.2,
     });
     const deckSideMat = new THREE.MeshStandardMaterial({
-      color: 0x1e1542,
-      roughness: 0.42,
-      metalness: 0.24,
+      color: isQuantum ? 0x071326 : 0x1e1542,
+      roughness: isQuantum ? 0.36 : 0.42,
+      metalness: isQuantum ? 0.52 : 0.24,
     });
     const brassTrimMat = new THREE.MeshStandardMaterial({
-      color: 0xe8bc56,
+      color: isQuantum ? 0x22d3ee : 0xe8bc56,
+      emissive: isQuantum ? 0x06b6d4 : 0x000000,
+      emissiveIntensity: isQuantum ? 0.72 : 0,
       roughness: 0.21,
-      metalness: 0.85,
+      metalness: isQuantum ? 0.55 : 0.85,
     });
     const pearlTrimMat = new THREE.MeshStandardMaterial({
-      color: 0xe6e1f7,
+      color: isQuantum ? 0xa78bfa : 0xe6e1f7,
+      emissive: isQuantum ? 0x5b21b6 : 0x000000,
+      emissiveIntensity: isQuantum ? 0.38 : 0,
       roughness: 0.2,
-      metalness: 0.18,
+      metalness: isQuantum ? 0.42 : 0.18,
     });
     const pillarStoneMat = new THREE.MeshStandardMaterial({
-      color: 0x2a1f59,
+      color: isQuantum ? 0x0f1f3a : 0x2a1f59,
       roughness: 0.28,
-      metalness: 0.2,
+      metalness: isQuantum ? 0.52 : 0.2,
     });
     // Localized emissive strictly for inner shrine crystal gem core!
     const crystalGemMat = new THREE.MeshStandardMaterial({
@@ -839,7 +852,7 @@ export class BoardScene3D {
 
     // 1. Junction hubs + Architectural Crystal-Core Shrine Pillars under elevated decks
     let pillarIdx = 0;
-    for (const tile of BOARD_TILES) {
+    for (const tile of tiles) {
       const pos = this.tilePositions.get(tile.id)!;
       const elev = tile.elevation ?? 0;
       const isHome = tile.type === 'home';
@@ -970,10 +983,10 @@ export class BoardScene3D {
     const seenUndirected = new Set<string>();
     const lookHelper = new THREE.Object3D();
 
-    for (const fromTile of BOARD_TILES) {
+    for (const fromTile of tiles) {
       const fromPos = this.tilePositions.get(fromTile.id)!;
       for (const nextId of fromTile.next) {
-        const toTile = BOARD_TILE_MAP.get(nextId);
+        const toTile = tileMap.get(nextId);
         if (!toTile) continue;
         const toPos = this.tilePositions.get(toTile.id)!;
 
@@ -1122,7 +1135,14 @@ export class BoardScene3D {
       );
       chevInst.frustumCulled = false;
       for (const ev of this.edgeVisuals) {
-        this.instColor.setHex(ev.isRamp ? 0x67e8f9 : 0xfde047);
+        const chevColor = isQuantum
+          ? ev.isRamp
+            ? 0xc084fc
+            : 0x22d3ee
+          : ev.isRamp
+            ? 0x67e8f9
+            : 0xfde047;
+        this.instColor.setHex(chevColor);
         chevInst.setColorAt(ev.instIndex, this.instColor);
         this.instDummyObj.position.set(ev.midPos.x, ev.baseY, ev.midPos.z);
         this.instDummyObj.quaternion.copy(ev.quat);
@@ -1214,15 +1234,16 @@ export class BoardScene3D {
     const hitGeo = new THREE.CylinderGeometry(r * 1.2, r * 1.2, 0.6, 12);
 
     // Count instances per tile type
+    const tiles = this.boardDef.tiles;
     const typeCounts = new Map<string, number>();
-    for (const tile of BOARD_TILES) {
+    for (const tile of tiles) {
       typeCounts.set(tile.type, (typeCounts.get(tile.type) ?? 0) + 1);
     }
 
     const outerRimInst = new THREE.InstancedMesh(
       outerCollarGeo,
       outerRimMat,
-      BOARD_TILES.length
+      tiles.length
     );
     outerRimInst.castShadow = false;
     outerRimInst.receiveShadow = true;
@@ -1231,7 +1252,7 @@ export class BoardScene3D {
     const innerBezelInst = new THREE.InstancedMesh(
       innerBezelGeo,
       innerPearlBezelMat,
-      BOARD_TILES.length
+      tiles.length
     );
     innerBezelInst.castShadow = false;
     innerBezelInst.receiveShadow = true;
@@ -1248,7 +1269,7 @@ export class BoardScene3D {
     const pressHaloInst = new THREE.InstancedMesh(
       pressHaloGeo,
       pressHaloMat,
-      BOARD_TILES.length
+      tiles.length
     );
     pressHaloInst.frustumCulled = false;
     this.pressHaloInstMesh = pressHaloInst;
@@ -1271,8 +1292,8 @@ export class BoardScene3D {
       topCursorByType.set(type, 0);
     }
 
-    for (let i = 0; i < BOARD_TILES.length; i++) {
-      const tile = BOARD_TILES[i];
+    for (let i = 0; i < tiles.length; i++) {
+      const tile = tiles[i];
       const pos = this.tilePositions.get(tile.id)!;
       const isHome = tile.type === 'home';
       const isSpecialGold = isHome || tile.type === 'roulette';
@@ -1346,7 +1367,7 @@ export class BoardScene3D {
     let centerElevSum = 0;
     let centerElevCount = 0;
 
-    for (const tile of BOARD_TILES) {
+    for (const tile of this.boardDef.tiles) {
       const pos = this.tilePositions.get(tile.id)!;
       const d = Math.hypot(pos.x, pos.z);
       if (d < minCenterDist) minCenterDist = d;
@@ -1356,7 +1377,12 @@ export class BoardScene3D {
       }
     }
 
-    const avgCenterElev = centerElevCount > 0 ? centerElevSum / centerElevCount : 0;
+    const avgCenterElev =
+      centerElevCount > 0
+        ? centerElevSum / centerElevCount
+        : this.mapId === 'quantum-lab'
+          ? 2.6
+          : 0;
     const clearRadius = Math.min(2.1, Math.max(1.3, minCenterDist - this.tileRadius * 0.45));
     const medallionY = avgCenterElev - 0.1;
 
@@ -1506,7 +1532,7 @@ export class BoardScene3D {
     const minTileSq = minTileDist * minTileDist;
     const minEdgeSq = (minTileDist * 0.78) * (minTileDist * 0.78);
 
-    for (const tile of BOARD_TILES) {
+    for (const tile of this.boardDef.tiles) {
       const p = this.tilePositions.get(tile.id)!;
       const dx = wx - p.x;
       const dz = wz - p.z;
@@ -1561,7 +1587,7 @@ export class BoardScene3D {
 
     // 1. Beveled Marble-and-Brass Warp Portal Chalices beside every warp tile!
     //    Static basins/rings/pools merge into staticWorldRoot; swirl rings & cones use 2 InstancedMeshes!
-    for (const tile of BOARD_TILES) {
+    for (const tile of this.boardDef.tiles) {
       if (tile.type !== 'warp') continue;
       const pos = this.tilePositions.get(tile.id)!;
       const outDir = new THREE.Vector2(pos.x, pos.z);

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  BOARD_TILES,
+  getBoardForMap,
   CHARACTER_LIST,
   FORTUNE_TAROT_DECK,
   ROULETTE_SLICES,
@@ -1633,9 +1633,10 @@ export const App: React.FC = () => {
             const richest = [...clone.players]
               .filter((p) => !p.isKo)
               .sort((a, b) => b.coins - a.coins)[0];
+            const mapTiles = getBoardForMap(clone.mapId).tiles;
             const spawnTile =
-              BOARD_TILES.find((tile) => tile.type !== 'home' && tile.id !== richest?.tileId) ??
-              BOARD_TILES[5];
+              mapTiles.find((tile) => tile.type !== 'home' && tile.id !== richest?.tileId) ??
+              mapTiles[5];
             clone.mobs.push({
               id: 'boss-jensen-debug',
               kind: 'boss_jensen',

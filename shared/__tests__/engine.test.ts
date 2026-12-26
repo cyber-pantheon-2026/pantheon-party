@@ -17,8 +17,10 @@ import {
   applyAction,
   computeAiAction,
   createInitialGameState,
+  findNextStepToward,
   findShortestPathDistance,
   getActorPlayerIdForPhase,
+  getBoardForMap,
   getLevelUpCost,
   getPlayableActionCards,
   getSkinsForCharacter,
@@ -742,5 +744,107 @@ describe('2.0 Upgrade: Custom Match Rules, New Cards & Mini-Games', () => {
     state = applyAction(state, 'p1', { type: 'play_card', cardId: 'quantum_tunnel', targetId: rivalId });
     expect(state.players[0].tileId).toBe(state.players[1].tileId);
     expect(state.players[0].tempAtkBonus).toBe(1);
+  });
+});
+
+describe('Map 2 (quantum-lab) Independent Concentric Circuit Topology', () => {
+  it('defines a distinct 42-tile strongly connected graph covering all 14 tile types, 8 forks, and 2 paired warps', () => {
+    const qBoard = getBoardForMap('quantum-lab');
+    const tBoard = getBoardForMap('starlight-temple');
+
+    expect(qBoard.tiles.length).toBe(42);
+    expect(qBoard.tiles.length).not.toBe(tBoard.tiles.length);
+    expect(qBoard.homeTileIds).toEqual([0, 6, 12, 18]);
+    expect(qBoard.bossSpawnTileIds.length).toBeGreaterThanOrEqual(2);
+
+    const allTypes = new Set<TileType>(qBoard.tiles.map((t) => t.type));
+    const expectedTypes: TileType[] = [
+      'home', 'coins_plus', 'coins_minus', 'draw', 'event', 'warp', 'trap',
+      'mob', 'duel', 'heal', 'shop', 'roulette', 'fortune', 'gift',
+    ];
+    for (const ty of expectedTypes) {
+      expect(allTypes.has(ty), `quantum-lab missing tile type ${ty}`).toBe(true);
+    }
+
+    let forkCount = 0;
+    let warpCount = 0;
+    for (let i = 0; i < qBoard.tiles.length; i++) {
+      const a = qBoard.tiles[i];
+      expect(a.id).toBe(i);
+      expect(a.next.length).toBeGreaterThanOrEqual(1);
+      if (a.next.length >= 2) forkCount += 1;
+      if (a.type === 'warp') {
+        warpCount += 1;
+        expect(a.warpTo).toBeDefined();
+        const partner = getTileById(a.warpTo!, 'quantum-lab');
+        expect(partner.type).toBe('warp');
+        expect(partner.warpTo).toBe(a.id);
+      }
+      for (const nxtId of a.next) {
+        expect(qBoard.tileMap.has(nxtId)).toBe(true);
+      }
+      // Zero overlapping tiles: every pair >= 72px apart
+      for (let j = i + 1; j < qBoard.tiles.length; j++) {
+        const b = qBoard.tiles[j];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        expect(dist, `Tiles #${a.id} and #${b.id} too close (${dist.toFixed(1)}px)`).toBeGreaterThanOrEqual(72);
+      }
+    }
+    expect(forkCount).toBe(8);
+    expect(warpCount).toBe(4);
+
+    // 100% strongly connected directed graph: every tile reaches every other tile
+    for (const from of qBoard.tiles) {
+      for (const to of qBoard.tiles) {
+        const d = findShortestPathDistance(from.id, to.id, 'quantum-lab');
+        expect(Number.isFinite(d), `quantum-lab #${from.id} cannot reach #${to.id}`).toBe(true);
+      }
+    }
+
+    // Verify BFS next-step helper routes cleanly across diagonal bridge into Core
+    const nextFromFork = findNextStepToward(2, 31, 'quantum-lab');
+    expect(nextFromFork).toBe(38);
+  });
+
+  it('completes full 4-AI simulated matches cleanly on quantum-lab with Boss Jensen & forks', () => {
+    const qBoard = getBoardForMap('quantum-lab');
+    let state = createInitialGameState({
+      seed: 202602,
+      maxTurns: 25,
+      mapId: 'quantum-lab',
+      players: [
+        { id: 'ai-1', name: '哈基米', characterId: 'gemini', isAi: true },
+        { id: 'ai-2', name: '龍娘', characterId: 'chatgpt', isAi: true },
+        { id: 'ai-3', name: '小克', characterId: 'claude', isAi: true },
+        { id: 'ai-4', name: 'Grok', characterId: 'grok', isAi: true },
+      ],
+    });
+
+    expect(state.players.map((p) => p.tileId)).toEqual([0, 6, 12, 18]);
+
+    let sawCoreTile = false;
+    let sawBranch = false;
+    let steps = 0;
+
+    while (state.phase !== 'game_over' && steps < 5000) {
+      if (state.phase === 'choose_branch') sawBranch = true;
+      for (const p of state.players) {
+        expect(qBoard.tileMap.has(p.tileId)).toBe(true);
+        if (p.tileId >= 30 && p.tileId <= 37) sawCoreTile = true;
+      }
+      for (const m of state.mobs) {
+        expect(qBoard.tileMap.has(m.tileId)).toBe(true);
+      }
+      const actorId = getActorPlayerIdForPhase(state);
+      if (!actorId) break;
+      const action = computeAiAction(state, actorId);
+      state = applyAction(state, actorId, action);
+      steps += 1;
+    }
+
+    expect(state.phase).toBe('game_over');
+    expect(state.winnerId).toBeTruthy();
+    expect(sawBranch).toBe(true);
+    expect(sawCoreTile).toBe(true);
   });
 });

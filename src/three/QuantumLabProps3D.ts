@@ -180,14 +180,14 @@ export function buildQuantumLabArchitecture(targetRoot: THREE.Group): void {
     targetRoot.add(rack);
   }
 
-  // Sweeping Floor/Overhead Quantum Power Cables converging toward the Central Quantum Core
+  // Sweeping Floor/Under-Deck Quantum Power Cables converging cleanly into the Central Quantum Core base (never blocking camera view!)
   const cableRoutes: Array<Array<[number, number, number]>> = [
-    [[-15.5, 0.2, -16.2], [-10.0, -0.15, -10.5], [-4.8, 0.35, -4.8], [-1.4, 2.7, -1.2]],
-    [[15.5, 0.2, -16.2], [10.0, -0.15, -10.5], [4.8, 0.35, -4.8], [1.4, 2.7, -1.2]],
-    [[-22.4, 0.3, -2.0], [-14.0, -0.15, -1.8], [-6.2, 0.4, -0.8], [-1.6, 2.7, 0.0]],
-    [[22.4, 0.3, -2.0], [14.0, -0.15, -1.8], [6.2, 0.4, -0.8], [1.6, 2.7, 0.0]],
-    [[-9.5, 5.8, -16.8], [-5.2, 7.6, -9.5], [-1.5, 7.4, -2.6], [0, 6.9, 0]],
-    [[9.5, 5.8, -16.8], [5.2, 7.6, -9.5], [1.5, 7.4, -2.6], [0, 6.9, 0]],
+    [[-15.5, 0.2, -16.2], [-10.0, -0.35, -10.5], [-4.8, 0.15, -4.8], [-1.4, 2.2, -1.2]],
+    [[15.5, 0.2, -16.2], [10.0, -0.35, -10.5], [4.8, 0.15, -4.8], [1.4, 2.2, -1.2]],
+    [[-22.4, 0.3, -2.0], [-14.0, -0.35, -1.8], [-6.2, 0.15, -0.8], [-1.6, 2.2, 0.0]],
+    [[22.4, 0.3, -2.0], [14.0, -0.35, -1.8], [6.2, 0.15, -0.8], [1.6, 2.2, 0.0]],
+    [[-9.5, 0.6, -16.8], [-5.5, -0.25, -10.2], [-2.4, 0.45, -4.2], [-0.9, 2.4, -0.9]],
+    [[9.5, 0.6, -16.8], [5.5, -0.25, -10.2], [2.4, 0.45, -4.2], [0.9, 2.4, -0.9]],
   ];
 
   for (let c = 0; c < cableRoutes.length; c++) {
@@ -216,8 +216,9 @@ export function buildQuantumLabArchitecture(targetRoot: THREE.Group): void {
  */
 export function createQuantumCoreMonument(): AnimatedQuantumCoreHandle {
   const group = new THREE.Group();
-  // Positioned right above the central Tier-2 Sky-Plaza (y = 2.6)
-  group.position.set(0, 4.9, 0);
+  // Compact scale seated cleanly inside the central Cryo-Core Ring so it never occludes camera views
+  group.position.set(0, 3.25, 0);
+  group.scale.setScalar(0.76);
 
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,

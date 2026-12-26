@@ -1,9 +1,7 @@
 import {
-  BOARD_TILES,
-  BOSS_SPAWN_TILE_IDS,
-  HOME_TILE_IDS,
   findNextStepToward,
   findShortestPathDistance,
+  getBoardForMap,
   getTileById,
 } from './data/board';
 import {
@@ -368,9 +366,10 @@ export function createInitialGameState(config: InitialGameConfig): GameState {
     aiCounter += 1;
   }
 
+  const board = getBoardForMap(state.mapId);
   state.players = fullConfigs.map((cfg, seatIndex) => {
     const charDef = getCharacterDef(cfg.characterId);
-    const homeTileId = HOME_TILE_IDS[seatIndex % HOME_TILE_IDS.length];
+    const homeTileId = board.homeTileIds[seatIndex % board.homeTileIds.length];
     const player: PlayerState = {
       id: cfg.id,
       seatIndex,
@@ -733,13 +732,14 @@ function pickRichestLivePlayer(
     if (b.coins !== a.coins) return b.coins - a.coins;
     if (b.level !== a.level) return b.level - a.level;
     return (
-      findShortestPathDistance(fromTileId, a.tileId) -
-      findShortestPathDistance(fromTileId, b.tileId)
+      findShortestPathDistance(fromTileId, a.tileId, state.mapId) -
+      findShortestPathDistance(fromTileId, b.tileId, state.mapId)
     );
   })[0];
 }
 
 function processRoundEndWorldEvents(state: GameState): boolean {
+  const board = getBoardForMap(state.mapId);
   // 1. Spawn wandering normal mobs at Turn 6+ (max 2)
   const normalMobs = state.mobs.filter((m) => !m.isBoss);
   if (state.turn >= 6 && normalMobs.length < 2) {
@@ -747,10 +747,10 @@ function processRoundEndWorldEvents(state: GameState): boolean {
       ...state.players.map((p) => p.tileId),
       ...state.mobs.map((m) => m.tileId),
     ]);
-    const candidates = BOARD_TILES.filter(
+    const candidates = board.tiles.filter(
       (t) => t.type !== 'home' && !occupied.has(t.id)
     );
-    const fallback = BOARD_TILES.filter((t) => t.type !== 'home');
+    const fallback = board.tiles.filter((t) => t.type !== 'home');
     const spawnTile = pickOne(
       state,
       candidates.length > 0 ? candidates : fallback
@@ -770,7 +770,7 @@ function processRoundEndWorldEvents(state: GameState): boolean {
     if (mob.isBoss) continue;
     const steps = nextInt(state, 1, 2);
     for (let s = 0; s < steps; s++) {
-      const tile = getTileById(mob.tileId);
+      const tile = getTileById(mob.tileId, state.mapId);
       mob.tileId = tile.next.length > 1 ? pickOne(state, tile.next) : tile.next[0];
     }
   }
@@ -780,8 +780,8 @@ function processRoundEndWorldEvents(state: GameState): boolean {
   if (!boss && state.settings.bossEnabled) {
     if (!state.bossSpawned && state.turn >= 10) {
       const spawnTileId =
-        BOSS_SPAWN_TILE_IDS.find((id) => !state.players.some((p) => p.tileId === id)) ??
-        BOSS_SPAWN_TILE_IDS[0];
+        board.bossSpawnTileIds.find((id) => !state.players.some((p) => p.tileId === id)) ??
+        board.bossSpawnTileIds[0];
       boss = createMob(state, 'boss_jensen', spawnTileId, 0);
       const target = pickRichestLivePlayer(state, boss.tileId);
       boss.targetPlayerId = target?.id;
@@ -817,8 +817,8 @@ function processRoundEndWorldEvents(state: GameState): boolean {
         const lastDefeatTurn = defeats[defeats.length - 1].turn;
         if (state.turn >= lastDefeatTurn + 5) {
           const spawnTileId =
-            BOSS_SPAWN_TILE_IDS.find((id) => !state.players.some((p) => p.tileId === id)) ??
-            BOSS_SPAWN_TILE_IDS[0];
+            board.bossSpawnTileIds.find((id) => !state.players.some((p) => p.tileId === id)) ??
+            board.bossSpawnTileIds[0];
           boss = createMob(state, 'boss_jensen', spawnTileId, defeats.length * 2);
           const target = pickRichestLivePlayer(state, boss.tileId);
           boss.targetPlayerId = target?.id;
@@ -857,7 +857,7 @@ function processRoundEndWorldEvents(state: GameState): boolean {
       boss.targetPlayerId = target.id;
       for (let step = 0; step < 2; step++) {
         if (boss.tileId === target.tileId) break;
-        boss.tileId = findNextStepToward(boss.tileId, target.tileId);
+        boss.tileId = findNextStepToward(boss.tileId, target.tileId, state.mapId);
         if (boss.tileId === target.tileId) break;
       }
       const victim =
@@ -949,7 +949,7 @@ function advanceToNextTurn(state: GameState): void {
 }
 
 function resolveLandingTile(state: GameState, player: PlayerState): void {
-  const tile = getTileById(player.tileId);
+  const tile = getTileById(player.tileId, state.mapId);
 
   switch (tile.type) {
     case 'home': {
@@ -1084,7 +1084,7 @@ function resolveLandingTile(state: GameState, player: PlayerState): void {
       } else {
         const dest = pickOne(
           state,
-          BOARD_TILES.filter((t) => t.id !== player.tileId && t.type !== 'trap')
+          getBoardForMap(state.mapId).tiles.filter((t) => t.id !== player.tileId && t.type !== 'trap')
         );
         player.tileId = dest.id;
         state.lastMovePath.push(dest.id);
@@ -1152,8 +1152,8 @@ function resolveLandingTile(state: GameState, player: PlayerState): void {
       const target = [...rivals].sort((a, b) => {
         if (b.coins !== a.coins) return b.coins - a.coins;
         return (
-          findShortestPathDistance(player.tileId, a.tileId) -
-          findShortestPathDistance(player.tileId, b.tileId)
+          findShortestPathDistance(player.tileId, a.tileId, state.mapId) -
+          findShortestPathDistance(player.tileId, b.tileId, state.mapId)
         );
       })[0];
       pushLog(state, 'combat', {
@@ -1476,7 +1476,7 @@ function enterTileStep(
   }
 
   // Priority 2: Passing or landing on Home tile
-  const tile = getTileById(nextTileId);
+  const tile = getTileById(nextTileId, state.mapId);
   if (tile.type === 'home') {
     if (player.characterId === 'claude' && player.hp < player.maxHp) {
       player.hp = Math.min(player.maxHp, player.hp + 1);
@@ -1896,11 +1896,12 @@ function handlePlayCard(
       return true;
     }
     case 'star_warp': {
-      const candidateHomes = HOME_TILE_IDS.filter((id) => id !== player.tileId);
-      const nearestHome = [...(candidateHomes.length > 0 ? candidateHomes : HOME_TILE_IDS)].sort(
+      const homes = getBoardForMap(state.mapId).homeTileIds;
+      const candidateHomes = homes.filter((id) => id !== player.tileId);
+      const nearestHome = [...(candidateHomes.length > 0 ? candidateHomes : homes)].sort(
         (a, b) =>
-          findShortestPathDistance(player.tileId, a) -
-          findShortestPathDistance(player.tileId, b)
+          findShortestPathDistance(player.tileId, a, state.mapId) -
+          findShortestPathDistance(player.tileId, b, state.mapId)
       )[0];
       player.tileId = nearestHome;
       if (player.characterId === 'claude' && player.hp < player.maxHp) {
@@ -2308,7 +2309,7 @@ function executeRouletteOutcome(
       const target =
         [...rivals].sort((a, b) => b.coins - a.coins || b.level - a.level)[0] ??
         pickRichestLivePlayer(state, player.tileId);
-      const destTileId = target ? target.tileId : BOSS_SPAWN_TILE_IDS[0];
+      const destTileId = target ? target.tileId : getBoardForMap(state.mapId).bossSpawnTileIds[0];
       let boss = state.mobs.find((m) => m.isBoss);
       if (boss) {
         boss.tileId = destTileId;
@@ -2394,11 +2395,12 @@ function executeRouletteOutcome(
     }
 
     case 'trap_frenzy': {
+      const boardTiles = getBoardForMap(state.mapId).tiles;
       const existingTrapTiles = new Set(state.traps.map((t) => t.tileId));
-      const preferred = BOARD_TILES.filter(
+      const preferred = boardTiles.filter(
         (t) => t.type !== 'home' && t.id !== player.tileId && !existingTrapTiles.has(t.id)
       );
-      const fallback = BOARD_TILES.filter(
+      const fallback = boardTiles.filter(
         (t) => t.type !== 'home' && t.id !== player.tileId
       );
       const pool = shuffle(state, preferred.length >= 3 ? preferred : fallback).slice(0, 3);
@@ -2536,7 +2538,7 @@ export function applyAction(
         resolveLandingTile(state, activePlayer);
         return state;
       }
-      const curTile = getTileById(activePlayer.tileId);
+      const curTile = getTileById(activePlayer.tileId, state.mapId);
       if (curTile.next.length >= 2) {
         state.phase = 'choose_branch';
         state.pendingBranch = {
