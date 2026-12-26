@@ -26,17 +26,242 @@ function getRivals(state: GameState, playerId: string): PlayerState[] {
   return state.players.filter((p) => p.id !== playerId && !p.isKo);
 }
 
-function chooseBestRivalForAttack(
-  rivals: PlayerState[]
+export type RivalTargetKind = 'attack' | 'steal' | 'disrupt' | 'swap' | 'duel';
+
+export interface PlayerStanding {
+  playerId: string;
+  /** 1-based rank (1 = Leader, larger = further behind; exact ties share rank) */
+  rank: number;
+  isLeader: boolean;
+  /** True when the player is in last place (and not tied for 1st) */
+  isUnderdog: boolean;
+  /** True when the player is at Lv.2 and can already afford Lv.3 victory */
+  isMatchPoint: boolean;
+  /** Composite progress score combining Level (primary), Coins (secondary), Duels Won (tertiary) */
+  progressScore: number;
+  /** Positive gap ahead of the #2 player (only > 0 for the sole leader) */
+  leadGap: number;
+}
+
+/**
+ * Real-time standings & threat assessment aligned with engine victory rankings:
+ * Level (stars/Norma) > Coins > Duels Won.
+ */
+export function assessPlayerStandings(
+  state: GameState
+): Record<string, PlayerStanding> {
+  const mult = state.settings.levelUpCostMultiplier;
+  const scored = state.players.map((p) => {
+    const levelCost = getLevelUpCost(p, mult);
+    const canAffordNext = p.level < 3 && p.coins >= levelCost;
+    const isMatchPoint = p.level >= 2 && p.coins >= levelCost;
+    const progressScore =
+      p.level * 100 +
+      p.coins +
+      p.stats.duelsWon * 8 +
+      (canAffordNext ? 30 : 0) +
+      (isMatchPoint ? 60 : 0);
+    return {
+      player: p,
+      isMatchPoint,
+      progressScore,
+    };
+  });
+
+  scored.sort((a, b) => {
+    if (b.player.level !== a.player.level) return b.player.level - a.player.level;
+    if (b.player.coins !== a.player.coins) return b.player.coins - a.player.coins;
+    if (b.player.stats.duelsWon !== a.player.stats.duelsWon) {
+      return b.player.stats.duelsWon - a.player.stats.duelsWon;
+    }
+    return a.player.seatIndex - b.player.seatIndex;
+  });
+
+  // Assign competition ranks (exact ties on level/coins/duelsWon share the same rank)
+  const ranks: number[] = [];
+  for (let i = 0; i < scored.length; i++) {
+    if (i === 0) {
+      ranks.push(1);
+    } else {
+      const prev = scored[i - 1].player;
+      const curr = scored[i].player;
+      const sameTier =
+        prev.level === curr.level &&
+        prev.coins === curr.coins &&
+        prev.stats.duelsWon === curr.stats.duelsWon;
+      ranks.push(sameTier ? ranks[i - 1] : i + 1);
+    }
+  }
+
+  const maxRank = ranks.length > 0 ? Math.max(...ranks) : 1;
+  const topScore = scored[0]?.progressScore ?? 0;
+  const secondScore = scored[1]?.progressScore ?? topScore;
+
+  const result: Record<string, PlayerStanding> = {};
+  for (let i = 0; i < scored.length; i++) {
+    const entry = scored[i];
+    const rank = ranks[i];
+    const isLeader = rank === 1;
+    const isUnderdog = maxRank > 1 && rank === maxRank;
+    const leadGap = isLeader ? Math.max(0, topScore - secondScore) : 0;
+    result[entry.player.id] = {
+      playerId: entry.player.id,
+      rank,
+      isLeader,
+      isUnderdog,
+      isMatchPoint: entry.isMatchPoint,
+      progressScore: entry.progressScore,
+      leadGap,
+    };
+  }
+
+  return result;
+}
+
+/**
+ * Returns true if `rival` is an underdog / clearly trailing behind `actor`
+ * and should be spared from optional aggression when possible.
+ */
+export function shouldSpareRival(
+  state: GameState,
+  actor: PlayerState,
+  rival: PlayerState,
+  standings?: Record<string, PlayerStanding>
+): boolean {
+  const table = standings ?? assessPlayerStandings(state);
+  const myInfo = table[actor.id];
+  const rivalInfo = table[rival.id];
+  if (!myInfo || !rivalInfo) return false;
+
+  // Never spare the leader or anyone at match point!
+  if (rivalInfo.isLeader || rivalInfo.isMatchPoint) return false;
+
+  // Spare last-place players who are trailing behind us (or behind the field)
+  const levelBehindMe = rival.level < actor.level;
+  const scoreGapBehindMe = myInfo.progressScore - rivalInfo.progressScore;
+
+  if (rivalInfo.isUnderdog && scoreGapBehindMe >= 15) {
+    return true;
+  }
+  if (levelBehindMe && scoreGapBehindMe >= 65) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Scores how attractive `rival` is as a target for `actor` under party-game
+ * "target the 1st-place leader, spare the underdog" politics.
+ */
+export function scoreRivalThreat(
+  state: GameState,
+  actor: PlayerState,
+  rival: PlayerState,
+  kind: RivalTargetKind,
+  standings?: Record<string, PlayerStanding>
+): number {
+  const table = standings ?? assessPlayerStandings(state);
+  const myInfo = table[actor.id];
+  const rivalInfo = table[rival.id];
+  if (!myInfo || !rivalInfo) return 0;
+
+  let score = 0;
+
+  // 1. Rank-based Leader-Targeting Priority (strongest signal!)
+  if (rivalInfo.isLeader) {
+    score += 180 + Math.min(80, rivalInfo.leadGap * 0.6);
+  } else if (rivalInfo.rank === 2) {
+    // If actor is the leader, #2 is our closest challenger; otherwise mild priority
+    score += myInfo.isLeader ? 75 : 35;
+  }
+
+  // Emergency bonus against anyone on Match Point (Lv.2 with Lv.3 coins)
+  if (rivalInfo.isMatchPoint) {
+    score += 110;
+  }
+
+  // Reward targeting players ahead of us in Level / Coins
+  const levelDiff = rival.level - actor.level;
+  if (levelDiff > 0) {
+    score += levelDiff * 60;
+  }
+  if (rival.coins > actor.coins) {
+    score += Math.min(50, (rival.coins - actor.coins) * 1.1);
+  }
+
+  // 2. Spare-the-Underdog Mercy Penalty (heavy down-weight so AI doesn't bully last place!)
+  if (rivalInfo.isUnderdog) {
+    score -= 150;
+  }
+  if (levelDiff < 0) {
+    score += levelDiff * 45; // negative penalty
+  }
+  if (shouldSpareRival(state, actor, rival, table)) {
+    score -= 70;
+  }
+
+  // 3. Action-specific tactical tie-breakers (kept below Leader vs Underdog gap)
+  switch (kind) {
+    case 'attack': {
+      const canKo = rival.hp + rival.shield <= 2;
+      // Only grant full KO-chase bonus on non-underdogs so a dying last-place rival
+      // doesn't steal focus away from stopping the 1st-place Leader!
+      if (canKo) {
+        score += rivalInfo.isUnderdog ? 18 : 42;
+      }
+      score += rival.level * 12 + Math.min(35, rival.coins * 0.7);
+      break;
+    }
+    case 'steal': {
+      score += Math.min(60, rival.coins * 1.6);
+      if (rival.coins < 4) score -= 40;
+      break;
+    }
+    case 'disrupt': {
+      const homeDist = findNearestHomeDistance(rival.tileId, state.mapId);
+      score += rival.hand.length * 9 + (homeDist <= 4 ? 26 : 0);
+      break;
+    }
+    case 'swap': {
+      const myHomeDist = findNearestHomeDistance(actor.tileId, state.mapId);
+      const rivalHomeDist = findNearestHomeDistance(rival.tileId, state.mapId);
+      score += (myHomeDist - rivalHomeDist) * 14;
+      break;
+    }
+    case 'duel': {
+      const myChar = getCharacterDef(actor.characterId);
+      const defChar = getCharacterDef(rival.characterId);
+      const atkAdv = myChar.atk + actor.tempAtkBonus - defChar.def;
+      score += atkAdv * 12 + Math.min(40, rival.coins * 0.9);
+      if (rival.hp <= 4 && !rivalInfo.isUnderdog) score += 25;
+      break;
+    }
+  }
+
+  return score;
+}
+
+/**
+ * Selects the highest-priority rival target for offensive / disruptive actions,
+ * strongly favoring the 1st-place leader and avoiding underdogs whenever possible.
+ */
+export function choosePriorityRival(
+  state: GameState,
+  actor: PlayerState,
+  rivals: PlayerState[],
+  kind: RivalTargetKind,
+  standings?: Record<string, PlayerStanding>
 ): PlayerState | undefined {
   if (rivals.length === 0) return undefined;
+  const table = standings ?? assessPlayerStandings(state);
   return [...rivals].sort((a, b) => {
-    // Prefer low HP target that can be KO'd, or richest leader
-    const aKill = a.hp + a.shield <= 2 ? 100 : 0;
-    const bKill = b.hp + b.shield <= 2 ? 100 : 0;
-    const aScore = aKill + a.level * 25 + a.coins;
-    const bScore = bKill + b.level * 25 + b.coins;
-    return bScore - aScore;
+    const scoreDiff =
+      scoreRivalThreat(state, actor, b, kind, table) -
+      scoreRivalThreat(state, actor, a, kind, table);
+    if (scoreDiff !== 0) return scoreDiff;
+    if (b.level !== a.level) return b.level - a.level;
+    if (b.coins !== a.coins) return b.coins - a.coins;
+    return a.seatIndex - b.seatIndex;
   })[0];
 }
 
@@ -45,9 +270,17 @@ function chooseTurnStartAction(
   player: PlayerState
 ): ClientAction {
   const rivals = getRivals(state, player.id);
+  const standings = assessPlayerStandings(state);
+  const myStanding = standings[player.id];
   const levelCost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
   const canAffordLevelUp = player.level < 3 && player.coins >= levelCost;
   const distToHome = findNearestHomeDistance(player.tileId, state.mapId);
+
+  // Filter out rivals we prefer to spare when checking optional hostile plays
+  const nonSparedRivals = rivals.filter(
+    (r) => !shouldSpareRival(state, player, r, standings)
+  );
+  const leaderRival = rivals.find((r) => standings[r.id]?.isLeader);
 
   // 1. Character Active Skill when off cooldown & advantageous
   if (!player.hasUsedSkillThisTurn && player.skillCooldownLeft === 0) {
@@ -64,29 +297,53 @@ function chooseTurnStartAction(
         return { type: 'use_skill', mode: 'double' };
       }
       case 'claude': {
-        const target = [...rivals].sort(
-          (a, b) => b.hand.length - a.hand.length || b.coins - a.coins
-        )[0];
+        const target = choosePriorityRival(
+          state,
+          player,
+          rivals,
+          'disrupt',
+          standings
+        );
         return { type: 'use_skill', targetId: target?.id };
       }
       case 'grok': {
-        const target = chooseBestRivalForAttack(rivals);
-        if (target) {
-          // If AI can level up and rival is right next to a Home while AI is far, swap!
-          const targetHomeDist = findNearestHomeDistance(target.tileId, state.mapId);
+        const swapCandidate = choosePriorityRival(
+          state,
+          player,
+          rivals,
+          'swap',
+          standings
+        );
+        if (swapCandidate) {
+          const targetHomeDist = findNearestHomeDistance(
+            swapCandidate.tileId,
+            state.mapId
+          );
           if (canAffordLevelUp && distToHome > 6 && targetHomeDist <= 3) {
-            return { type: 'use_skill', mode: 'swap', targetId: target.id };
+            return { type: 'use_skill', mode: 'swap', targetId: swapCandidate.id };
           }
-          return { type: 'use_skill', mode: 'damage', targetId: target.id };
+        }
+        const atkTarget = choosePriorityRival(
+          state,
+          player,
+          nonSparedRivals.length > 0 ? nonSparedRivals : rivals,
+          'attack',
+          standings
+        );
+        if (atkTarget && !shouldSpareRival(state, player, atkTarget, standings)) {
+          return { type: 'use_skill', mode: 'damage', targetId: atkTarget.id };
         }
         break;
       }
       case 'chatgpt': {
-        // Use when a rival is within 6 steps ahead or player has healthy HP
-        const closeRival = rivals.some(
+        // Especially eager when the 1st-place Leader is within strike range
+        const closeLeader =
+          leaderRival &&
+          findShortestPathDistance(player.tileId, leaderRival.tileId, state.mapId) <= 6;
+        const closeNonSpared = nonSparedRivals.some(
           (r) => findShortestPathDistance(player.tileId, r.tileId, state.mapId) <= 6
         );
-        if (closeRival || player.hp >= 6) {
+        if (closeLeader || closeNonSpared || player.hp >= 6) {
           return { type: 'use_skill' };
         }
         break;
@@ -97,9 +354,17 @@ function chooseTurnStartAction(
   // 2. Smart Action / Trap Cards
   const playable = getPlayableActionCards(state, player.id);
   if (playable.length > 0) {
-    // Immediate high-value cards first
-    if (playable.includes('heal_elixir') && player.hp <= player.maxHp - 4) {
+    // Defensive self-protection gets extra priority when AI is #1 (expecting heat!)
+    const healThreshold = myStanding?.isLeader ? player.maxHp - 3 : player.maxHp - 4;
+    if (playable.includes('heal_elixir') && player.hp <= healThreshold) {
       return { type: 'play_card', cardId: 'heal_elixir' };
+    }
+    if (
+      playable.includes('star_shield') &&
+      myStanding?.isLeader &&
+      player.shield < 4
+    ) {
+      return { type: 'play_card', cardId: 'star_shield' };
     }
     if (
       playable.includes('star_warp') &&
@@ -112,13 +377,26 @@ function chooseTurnStartAction(
       return { type: 'play_card', cardId: 'draw_feast' };
     }
     if (playable.includes('coin_heist') && rivals.length > 0) {
-      const richest = [...rivals].sort((a, b) => b.coins - a.coins)[0];
-      if (richest && richest.coins >= 6) {
-        return { type: 'play_card', cardId: 'coin_heist', targetId: richest.id };
+      const preferredPool = nonSparedRivals.filter((r) => r.coins >= 6);
+      const target = choosePriorityRival(
+        state,
+        player,
+        preferredPool,
+        'steal',
+        standings
+      );
+      if (target) {
+        return { type: 'play_card', cardId: 'coin_heist', targetId: target.id };
       }
     }
-    if (playable.includes('snipe_bolt') && rivals.length > 0) {
-      const target = chooseBestRivalForAttack(rivals);
+    if (playable.includes('snipe_bolt') && nonSparedRivals.length > 0) {
+      const target = choosePriorityRival(
+        state,
+        player,
+        nonSparedRivals,
+        'attack',
+        standings
+      );
       if (target) {
         return { type: 'play_card', cardId: 'snipe_bolt', targetId: target.id };
       }
@@ -129,22 +407,36 @@ function chooseTurnStartAction(
     if (playable.includes('dash_double') && player.fixedMoveValue === null && distToHome >= 5) {
       return { type: 'play_card', cardId: 'dash_double' };
     }
-    if (playable.includes('emp_jam') && rivals.length > 0) {
-      const leader = [...rivals].sort(
-        (a, b) => b.level - a.level || b.coins - a.coins
-      )[0];
-      if (leader) {
-        return { type: 'play_card', cardId: 'emp_jam', targetId: leader.id };
+    if (playable.includes('emp_jam') && nonSparedRivals.length > 0) {
+      const target = choosePriorityRival(
+        state,
+        player,
+        nonSparedRivals,
+        'disrupt',
+        standings
+      );
+      if (target) {
+        return { type: 'play_card', cardId: 'emp_jam', targetId: target.id };
       }
     }
-    if (playable.includes('global_tax') && rivals.some((r) => r.coins >= 8)) {
+    if (
+      playable.includes('global_tax') &&
+      ((leaderRival && leaderRival.coins >= 8) ||
+        nonSparedRivals.some((r) => r.coins >= 8))
+    ) {
       return { type: 'play_card', cardId: 'global_tax' };
     }
     if (playable.includes('star_shield') && player.shield < 4) {
       return { type: 'play_card', cardId: 'star_shield' };
     }
-    if (playable.includes('mirror_drain') && rivals.length > 0) {
-      const target = [...rivals].sort((a, b) => b.coins - a.coins)[0];
+    if (playable.includes('mirror_drain') && nonSparedRivals.length > 0) {
+      const target = choosePriorityRival(
+        state,
+        player,
+        nonSparedRivals,
+        'steal',
+        standings
+      );
       if (target) {
         return { type: 'play_card', cardId: 'mirror_drain', targetId: target.id };
       }
@@ -153,7 +445,8 @@ function chooseTurnStartAction(
       return { type: 'play_card', cardId: 'freeze_trap', tileId: player.tileId };
     }
     if (playable.includes('quantum_tunnel') && rivals.length > 0 && player.hp >= 7) {
-      const target = chooseBestRivalForAttack(rivals);
+      const pool = nonSparedRivals.length > 0 ? nonSparedRivals : [];
+      const target = choosePriorityRival(state, player, pool, 'attack', standings);
       if (target) {
         return { type: 'play_card', cardId: 'quantum_tunnel', targetId: target.id };
       }
@@ -165,11 +458,17 @@ function chooseTurnStartAction(
       return { type: 'play_card', cardId: 'tax_trap', tileId: player.tileId };
     }
     if (playable.includes('chaos_swap') && canAffordLevelUp && distToHome > 6) {
-      const bestSwap = [...rivals].sort(
-        (a, b) =>
-          findNearestHomeDistance(a.tileId) - findNearestHomeDistance(b.tileId)
-      )[0];
-      if (bestSwap && findNearestHomeDistance(bestSwap.tileId) + 3 < distToHome) {
+      const swapCandidates = rivals.filter(
+        (r) => findNearestHomeDistance(r.tileId, state.mapId) + 3 < distToHome
+      );
+      const bestSwap = choosePriorityRival(
+        state,
+        player,
+        swapCandidates,
+        'swap',
+        standings
+      );
+      if (bestSwap) {
         return { type: 'play_card', cardId: 'chaos_swap', targetId: bestSwap.id };
       }
     }
@@ -191,6 +490,10 @@ function chooseBranchAction(
   const levelCost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
   const canLevelUp = player.level < 3 && player.coins >= levelCost;
   const boss = state.mobs.find((m) => m.isBoss);
+  const standings = assessPlayerStandings(state);
+  const leaderRival = getRivals(state, player.id).find(
+    (r) => standings[r.id]?.isLeader
+  );
 
   let bestOption = pending.options[0];
   let bestScore = Number.NEGATIVE_INFINITY;
@@ -205,6 +508,18 @@ function chooseBranchAction(
       score += 120 - homeDist * 14;
     } else {
       score += 20 - homeDist * 2;
+    }
+
+    // 1b. Intercept the 1st-place Leader when healthy and not rushing Home
+    if (leaderRival && !canLevelUp && player.hp >= 6) {
+      const distToLeader = findShortestPathDistance(
+        optionId,
+        leaderRival.tileId,
+        state.mapId
+      );
+      if (distToLeader <= 3) {
+        score += (4 - distToLeader) * 9;
+      }
     }
 
     // 2. Avoid Boss Jensen if carrying lots of coins or low HP
@@ -285,11 +600,25 @@ function chooseDuelPromptAction(
   const defender = state.players.find((p) => p.id === prompt.defenderId);
   if (!defender) return { type: 'respond_duel', accept: false };
 
+  const standings = assessPlayerStandings(state);
+  const defStanding = standings[defender.id];
   const levelCost = getLevelUpCost(player, state.settings.levelUpCostMultiplier);
   const canLevelUp = player.level < 3 && player.coins >= levelCost;
 
-  // Don't risk a duel when low HP and carrying enough coins to level up
+  // Don't risk a duel when critically low HP and carrying enough coins to level up
   if (canLevelUp && player.hp <= 4) {
+    return { type: 'respond_duel', accept: false };
+  }
+
+  // 1. Always try to stop the 1st-place Leader or Match-Point rival (unless near-KO)!
+  if (defStanding?.isLeader || defStanding?.isMatchPoint) {
+    if (player.hp >= 4 || player.shield >= 2) {
+      return { type: 'respond_duel', accept: true };
+    }
+  }
+
+  // 2. Spare the Underdog: don't kick a trailing / last-place player while they're down!
+  if (shouldSpareRival(state, player, defender, standings)) {
     return { type: 'respond_duel', accept: false };
   }
 
@@ -330,19 +659,30 @@ function chooseCombatAction(
       ? state.mobs.find((m) => m.id === combat.defenderId)
       : undefined;
 
+    const standings = defenderPlayer ? assessPlayerStandings(state) : undefined;
+    const defStanding =
+      defenderPlayer && standings ? standings[defenderPlayer.id] : undefined;
+    const isDefenderSparedUnderdog =
+      defenderPlayer && standings
+        ? shouldSpareRival(state, player, defenderPlayer, standings)
+        : false;
+
     const highStakes =
       (defenderMob && defenderMob.isBoss) ||
-      (defenderPlayer && (defenderPlayer.coins >= 12 || defenderPlayer.hp <= 5));
+      Boolean(defStanding?.isLeader || defStanding?.isMatchPoint) ||
+      (!isDefenderSparedUnderdog &&
+        defenderPlayer &&
+        (defenderPlayer.coins >= 12 || defenderPlayer.hp <= 5));
 
     if (highStakes && atkCards.includes('atk_boost_3')) {
       chosen = 'atk_boost_3';
     } else if (player.hp <= player.maxHp - 2 && atkCards.includes('vampiric_blade')) {
       chosen = 'vampiric_blade';
-    } else if (atkCards.includes('atk_boost_2')) {
+    } else if (!isDefenderSparedUnderdog && atkCards.includes('atk_boost_2')) {
       chosen = 'atk_boost_2';
-    } else if (atkCards.includes('vampiric_blade')) {
+    } else if (!isDefenderSparedUnderdog && atkCards.includes('vampiric_blade')) {
       chosen = 'vampiric_blade';
-    } else if (atkCards.includes('atk_boost_3')) {
+    } else if (!isDefenderSparedUnderdog && atkCards.includes('atk_boost_3')) {
       chosen = 'atk_boost_3';
     }
 

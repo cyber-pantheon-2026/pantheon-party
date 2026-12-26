@@ -15,6 +15,8 @@ import {
   LEVEL_UP_COSTS,
   ROULETTE_SLICES,
   applyAction,
+  assessPlayerStandings,
+  choosePriorityRival,
   computeAiAction,
   createInitialGameState,
   findNextStepToward,
@@ -25,6 +27,8 @@ import {
   getPlayableActionCards,
   getSkinsForCharacter,
   getTileById,
+  scoreRivalThreat,
+  shouldSpareRival,
 } from '../index';
 import type { GameState, RouletteOutcomeId, TileType } from '../types';
 
@@ -846,5 +850,195 @@ describe('Map 2 (quantum-lab) Independent Concentric Circuit Topology', () => {
     expect(state.winnerId).toBeTruthy();
     expect(sawBranch).toBe(true);
     expect(sawCoreTile).toBe(true);
+  });
+});
+
+describe('AI Leader-Targeting & Spare-the-Underdog strategy', () => {
+  function buildStandingsScenario(): GameState {
+    const state = createInitialGameState({
+      seed: 9090,
+      players: [
+        { id: 'actor', name: '哈基米', characterId: 'gemini', isAi: true },
+        { id: 'leader', name: '龍娘', characterId: 'chatgpt', isAi: true },
+        { id: 'mid', name: '小克', characterId: 'claude', isAi: true },
+        { id: 'underdog', name: '小鯨魚', characterId: 'deepseek', isAi: true },
+      ],
+    });
+    // Seat 0: actor (2nd/3rd place, mid-pack)
+    state.players[0].level = 1;
+    state.players[0].coins = 14;
+    state.players[0].hp = 9;
+    state.players[0].hasUsedSkillThisTurn = true;
+    state.players[0].hand = [];
+
+    // Seat 1: leader (1st place, Lv.2 match-point threat with >= 50 coins, healthy HP)
+    state.players[1].level = 2;
+    state.players[1].coins = LEVEL_UP_COSTS[3];
+    state.players[1].hp = 10;
+    state.players[1].shield = 2;
+    state.players[1].hand = ['atk_boost_2', 'coin_heist', 'star_warp'];
+
+    // Seat 2: mid (mid-pack)
+    state.players[2].level = 1;
+    state.players[2].coins = 12;
+    state.players[2].hp = 8;
+    state.players[2].hand = ['def_boost_2'];
+
+    // Seat 3: underdog (last place, Lv.0, low coins, 1 HP — tempting KO bait!)
+    state.players[3].level = 0;
+    state.players[3].coins = 4;
+    state.players[3].hp = 1;
+    state.players[3].shield = 0;
+    state.players[3].hand = ['draw_feast'];
+
+    state.activePlayerIndex = 0;
+    state.phase = 'turn_start';
+    return state;
+  }
+
+  it('assesses real-time standings accurately (1st Leader vs last-place Underdog)', () => {
+    const state = buildStandingsScenario();
+    const standings = assessPlayerStandings(state);
+
+    expect(standings['leader'].rank).toBe(1);
+    expect(standings['leader'].isLeader).toBe(true);
+    expect(standings['leader'].isMatchPoint).toBe(true);
+    expect(standings['leader'].isUnderdog).toBe(false);
+
+    expect(standings['underdog'].rank).toBe(4);
+    expect(standings['underdog'].isLeader).toBe(false);
+    expect(standings['underdog'].isUnderdog).toBe(true);
+
+    expect(shouldSpareRival(state, state.players[0], state.players[3], standings)).toBe(true);
+    expect(shouldSpareRival(state, state.players[0], state.players[1], standings)).toBe(false);
+  });
+
+  it('consistently targets the 1st-place Leader over a 1-HP Underdog for attack, steal, disrupt, and tunnel cards', () => {
+    const cardsToVerify = ['snipe_bolt', 'coin_heist', 'emp_jam', 'mirror_drain', 'quantum_tunnel'] as const;
+
+    for (const cardId of cardsToVerify) {
+      const state = buildStandingsScenario();
+      state.players[0].hand = [cardId];
+      // Even if underdog has coins >= 6 for coin_heist, Leader must still be targeted!
+      state.players[3].coins = 8;
+
+      const action = computeAiAction(state, 'actor');
+      expect(action, `Card ${cardId} should target 1st-place leader`).toEqual({
+        type: 'play_card',
+        cardId,
+        targetId: 'leader',
+      });
+    }
+
+    // Also verify threat score ordering directly across all target kinds
+    const state = buildStandingsScenario();
+    const actor = state.players[0];
+    const leader = state.players[1];
+    const underdog = state.players[3];
+    for (const kind of ['attack', 'steal', 'disrupt', 'duel'] as const) {
+      const leaderScore = scoreRivalThreat(state, actor, leader, kind);
+      const underdogScore = scoreRivalThreat(state, actor, underdog, kind);
+      expect(leaderScore, `Leader threat should beat underdog for ${kind}`).toBeGreaterThan(
+        underdogScore + 150
+      );
+      expect(choosePriorityRival(state, actor, [underdog, leader], kind)?.id).toBe('leader');
+    }
+  });
+
+  it('spares the last-place Underdog on board duel prompts while aggressively challenging the 1st-place Leader', () => {
+    // 1) Passing the 1st-place Leader -> ACCEPT duel!
+    const duelLeaderState = buildStandingsScenario();
+    duelLeaderState.phase = 'prompt_duel';
+    duelLeaderState.pendingDuel = {
+      attackerId: 'actor',
+      defenderId: 'leader',
+      tileId: duelLeaderState.players[1].tileId,
+      stepsRemaining: 2,
+    };
+    expect(computeAiAction(duelLeaderState, 'actor')).toEqual({
+      type: 'respond_duel',
+      accept: true,
+    });
+
+    // 2) Passing the 1-HP last-place Underdog -> DECLINE (spare them!)
+    const duelUnderdogState = buildStandingsScenario();
+    duelUnderdogState.phase = 'prompt_duel';
+    duelUnderdogState.pendingDuel = {
+      attackerId: 'actor',
+      defenderId: 'underdog',
+      tileId: duelUnderdogState.players[3].tileId,
+      stepsRemaining: 2,
+    };
+    expect(computeAiAction(duelUnderdogState, 'actor')).toEqual({
+      type: 'respond_duel',
+      accept: false,
+    });
+  });
+
+  it('holds optional hostile cards when AI is already leading and only a trailing Underdog is active', () => {
+    const state = buildStandingsScenario();
+    // Make actor the runaway leader; KO #2 and #3 so only underdog remains
+    state.players[0].level = 2;
+    state.players[0].coins = 52;
+    state.players[0].hand = ['snipe_bolt'];
+    state.players[1].level = 1;
+    state.players[1].coins = 18;
+    state.players[1].isKo = true;
+    state.players[2].isKo = true;
+    state.players[3].level = 0;
+    state.players[3].coins = 3;
+    state.players[3].hp = 2;
+
+    // Leader AI spares the helpless underdog and rolls movement instead of sniping them
+    const action = computeAiAction(state, 'actor');
+    expect(action).toEqual({ type: 'roll_move' });
+  });
+
+  it('unleashes heavy combat cards against the 1st-place Leader and conserves them against a spared Underdog', () => {
+    // 1) Attacking 1st-place Leader -> plays atk_boost_3
+    const vsLeader = buildStandingsScenario();
+    vsLeader.players[0].hand = ['atk_boost_3'];
+    vsLeader.phase = 'combat';
+    vsLeader.activeCombat = {
+      id: 'c-leader',
+      attackerId: 'actor',
+      defenderId: 'leader',
+      attackerIsMob: false,
+      defenderIsMob: false,
+      tileId: vsLeader.players[1].tileId,
+      step: 'attacker_card',
+      damageToDefender: 0,
+      damageToAttacker: 0,
+      coinsTransferred: 0,
+      cardsRewarded: 0,
+      summary: { 'zh-TW': '', en: '', ja: '' },
+    };
+    expect(computeAiAction(vsLeader, 'actor')).toEqual({
+      type: 'combat_attacker_roll',
+      cardId: 'atk_boost_3',
+    });
+
+    // 2) Attacking spared last-place Underdog -> conserves atk_boost_3 (undefined)
+    const vsUnderdog = buildStandingsScenario();
+    vsUnderdog.players[0].hand = ['atk_boost_3'];
+    vsUnderdog.phase = 'combat';
+    vsUnderdog.activeCombat = {
+      id: 'c-underdog',
+      attackerId: 'actor',
+      defenderId: 'underdog',
+      attackerIsMob: false,
+      defenderIsMob: false,
+      tileId: vsUnderdog.players[3].tileId,
+      step: 'attacker_card',
+      damageToDefender: 0,
+      damageToAttacker: 0,
+      coinsTransferred: 0,
+      cardsRewarded: 0,
+      summary: { 'zh-TW': '', en: '', ja: '' },
+    };
+    expect(computeAiAction(vsUnderdog, 'actor')).toEqual({
+      type: 'combat_attacker_roll',
+      cardId: undefined,
+    });
   });
 });
