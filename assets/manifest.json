@@ -1,0 +1,124 @@
+{
+  "pack": "pantheon_party",
+  "game": "Pantheon Party (Astral Party-style 2D Anime Boardgame)",
+  "generated_at": "2026-12-20",
+  "generated_by": "Game Artist (遊戲美術部)",
+  "assets": {
+    "lobby_bg": [
+      {
+        "file": "party_lobby_bg.webp",
+        "mode": "RGB",
+        "size": [
+          1920,
+          1080
+        ],
+        "bytes": 285920
+      },
+      {
+        "file": "party_lobby_bg.png",
+        "mode": "RGB",
+        "size": [
+          1920,
+          1080
+        ],
+        "bytes": 2521874
+      }
+    ],
+    "board_map": [
+      {
+        "file": "board_starlight_plaza.webp",
+        "mode": "RGB",
+        "size": [
+          1600,
+          1000
+        ],
+        "bytes": 300648
+      }
+    ],
+    "player_pieces": [
+      {
+        "file": "piece_gemini.webp",
+        "mode": "RGBA",
+        "size": [
+          256,
+          256
+        ],
+        "bytes": 18840,
+        "transparent_pct": 69.2,
+        "character": "gemini",
+        "note": "On-model from subagent_q.png on antique-brass acrylic standee pedestal (NO :3 mouth, floating tiara crown)."
+      },
+      {
+        "file": "piece_chatgpt.webp",
+        "mode": "RGBA",
+        "size": [
+          256,
+          256
+        ],
+        "bytes": 22418,
+        "transparent_pct": 58.3,
+        "character": "chatgpt",
+        "note": "On-model from subagent_q.png (visible white dragon wings, NO claws/clouds)."
+      },
+      {
+        "file": "piece_claude.webp",
+        "mode": "RGBA",
+        "size": [
+          256,
+          256
+        ],
+        "bytes": 19510,
+        "transparent_pct": 63.2,
+        "character": "claude",
+        "note": "On-model from subagent_q.png (terracotta hair, sunflower starburst, ivory veil, includes book from base asset)."
+      },
+      {
+        "file": "piece_grok.webp",
+        "mode": "RGBA",
+        "size": [
+          256,
+          256
+        ],
+        "bytes": 20478,
+        "transparent_pct": 64.1,
+        "character": "grok",
+        "note": "On-model from subagent_q.png (human ears, gothic lace dress, asymmetric stockings)."
+      },
+      {
+        "file": "piece_deepseek.webp",
+        "mode": "RGBA",
+        "size": [
+          256,
+          256
+        ],
+        "bytes": 20324,
+        "transparent_pct": 62.4,
+        "character": "deepseek",
+        "note": "On-model from subagent_q.png (whale-fin ears, ahoge, whale tail, maid dress)."
+      }
+    ],
+    "card_back": {
+      "file": "card_back.webp",
+      "mode": "RGBA",
+      "size": [
+        256,
+        256
+      ],
+      "bytes": 18152,
+      "transparent_pct": 37.8
+    },
+    "boss_tokens": [
+      {
+        "file": "boss_jensen_token.webp",
+        "mode": "RGBA",
+        "size": [
+          256,
+          256
+        ],
+        "bytes": 21416,
+        "transparent_pct": 62.5,
+        "boss": "Compute Tyrant Jensen"
+      }
+    ]
+  }
+}

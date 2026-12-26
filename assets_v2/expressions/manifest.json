@@ -1,0 +1,218 @@
+{
+  "pack": "pantheon_party_v2/expressions",
+  "game": "Pantheon Party 3D (Route B: 2.5D Die-Cut Sticker Standees)",
+  "spec": "320x320 RGBA WebP (q=92, alpha_quality=100), identical thick dark-ink lines & uniform pure-white die-cut sticker border as ../standee_*.webp",
+  "generated_at": "2026-12-20",
+  "generated_by": "Game Artist (遊戲美術部)",
+  "total_assets": 16,
+  "assets": [
+    {
+      "id": "standee_gemini_angry",
+      "character": "gemini",
+      "mood": "angry",
+      "file": "standee_gemini_angry.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 29024,
+      "transparent_pct": 64.0
+    },
+    {
+      "id": "standee_gemini_defeated",
+      "character": "gemini",
+      "mood": "defeated",
+      "file": "standee_gemini_defeated.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 34966,
+      "transparent_pct": 52.6
+    },
+    {
+      "id": "standee_gemini_happy",
+      "character": "gemini",
+      "mood": "happy",
+      "file": "standee_gemini_happy.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 32002,
+      "transparent_pct": 57.0
+    },
+    {
+      "id": "standee_chatgpt_angry",
+      "character": "chatgpt",
+      "mood": "angry",
+      "file": "standee_chatgpt_angry.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 36912,
+      "transparent_pct": 47.5
+    },
+    {
+      "id": "standee_chatgpt_defeated",
+      "character": "chatgpt",
+      "mood": "defeated",
+      "file": "standee_chatgpt_defeated.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 37932,
+      "transparent_pct": 44.7
+    },
+    {
+      "id": "standee_chatgpt_happy",
+      "character": "chatgpt",
+      "mood": "happy",
+      "file": "standee_chatgpt_happy.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 37858,
+      "transparent_pct": 46.4
+    },
+    {
+      "id": "standee_claude_angry",
+      "character": "claude",
+      "mood": "angry",
+      "file": "standee_claude_angry.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 32114,
+      "transparent_pct": 57.1
+    },
+    {
+      "id": "standee_claude_defeated",
+      "character": "claude",
+      "mood": "defeated",
+      "file": "standee_claude_defeated.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 34660,
+      "transparent_pct": 52.4
+    },
+    {
+      "id": "standee_claude_happy",
+      "character": "claude",
+      "mood": "happy",
+      "file": "standee_claude_happy.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 32800,
+      "transparent_pct": 55.7
+    },
+    {
+      "id": "standee_grok_angry",
+      "character": "grok",
+      "mood": "angry",
+      "file": "standee_grok_angry.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 27362,
+      "transparent_pct": 62.7
+    },
+    {
+      "id": "standee_grok_defeated",
+      "character": "grok",
+      "mood": "defeated",
+      "file": "standee_grok_defeated.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 35444,
+      "transparent_pct": 51.0
+    },
+    {
+      "id": "standee_grok_happy",
+      "character": "grok",
+      "mood": "happy",
+      "file": "standee_grok_happy.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 27804,
+      "transparent_pct": 63.7
+    },
+    {
+      "id": "standee_deepseek_angry",
+      "character": "deepseek",
+      "mood": "angry",
+      "file": "standee_deepseek_angry.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 26800,
+      "transparent_pct": 64.0
+    },
+    {
+      "id": "standee_deepseek_defeated",
+      "character": "deepseek",
+      "mood": "defeated",
+      "file": "standee_deepseek_defeated.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 31326,
+      "transparent_pct": 56.1
+    },
+    {
+      "id": "standee_deepseek_happy",
+      "character": "deepseek",
+      "mood": "happy",
+      "file": "standee_deepseek_happy.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 28686,
+      "transparent_pct": 61.7
+    },
+    {
+      "id": "standee_boss_jensen",
+      "character": "boss_jensen",
+      "mood": "normal",
+      "file": "standee_boss_jensen.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 29306,
+      "transparent_pct": 58.8
+    }
+  ]
+}

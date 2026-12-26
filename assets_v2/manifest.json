@@ -1,0 +1,273 @@
+{
+  "pack": "pantheon_party_v2",
+  "game": "Pantheon Party 3D",
+  "style": "Vibrant Astral Party Pop-Art Anime Cel-Shading (100% newly generated, zero reused old sprites)",
+  "generated_at": "2026-12-20",
+  "generated_by": "Game Artist (遊戲美術部)",
+  "standees": [
+    {
+      "file": "standee_gemini.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 27800,
+      "transparent_pct": 64.0
+    },
+    {
+      "file": "standee_chatgpt.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 36198,
+      "transparent_pct": 47.7
+    },
+    {
+      "file": "standee_claude.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 31008,
+      "transparent_pct": 58.0
+    },
+    {
+      "file": "standee_grok.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 27226,
+      "transparent_pct": 63.5
+    },
+    {
+      "file": "standee_deepseek.webp",
+      "mode": "RGBA",
+      "size": [
+        320,
+        320
+      ],
+      "bytes": 27110,
+      "transparent_pct": 62.7
+    }
+  ],
+  "hud_portraits": [
+    {
+      "file": "hud_portrait_gemini.webp",
+      "mode": "RGBA",
+      "size": [
+        640,
+        720
+      ],
+      "bytes": 117714,
+      "transparent_pct": 49.3
+    },
+    {
+      "file": "hud_portrait_chatgpt.webp",
+      "mode": "RGBA",
+      "size": [
+        640,
+        720
+      ],
+      "bytes": 116722,
+      "transparent_pct": 49.6
+    },
+    {
+      "file": "hud_portrait_claude.webp",
+      "mode": "RGBA",
+      "size": [
+        640,
+        720
+      ],
+      "bytes": 129784,
+      "transparent_pct": 35.6
+    },
+    {
+      "file": "hud_portrait_grok.webp",
+      "mode": "RGBA",
+      "size": [
+        640,
+        720
+      ],
+      "bytes": 116466,
+      "transparent_pct": 44.9
+    },
+    {
+      "file": "hud_portrait_deepseek.webp",
+      "mode": "RGBA",
+      "size": [
+        640,
+        720
+      ],
+      "bytes": 135056,
+      "transparent_pct": 48.1
+    }
+  ],
+  "avatars": [
+    {
+      "file": "avatar_gemini.webp",
+      "mode": "RGBA",
+      "size": [
+        160,
+        160
+      ],
+      "bytes": 13672,
+      "transparent_pct": 34.1
+    },
+    {
+      "file": "avatar_chatgpt.webp",
+      "mode": "RGBA",
+      "size": [
+        160,
+        160
+      ],
+      "bytes": 10596,
+      "transparent_pct": 45.2
+    },
+    {
+      "file": "avatar_claude.webp",
+      "mode": "RGBA",
+      "size": [
+        160,
+        160
+      ],
+      "bytes": 13444,
+      "transparent_pct": 30.0
+    },
+    {
+      "file": "avatar_grok.webp",
+      "mode": "RGBA",
+      "size": [
+        160,
+        160
+      ],
+      "bytes": 12526,
+      "transparent_pct": 44.4
+    },
+    {
+      "file": "avatar_deepseek.webp",
+      "mode": "RGBA",
+      "size": [
+        160,
+        160
+      ],
+      "bytes": 12478,
+      "transparent_pct": 40.7
+    }
+  ],
+  "cutins": [
+    {
+      "file": "cutin_duel_hype.webp",
+      "mode": "RGBA",
+      "size": [
+        960,
+        540
+      ],
+      "bytes": 121690,
+      "transparent_pct": 46.8
+    },
+    {
+      "file": "cutin_boss_jensen.webp",
+      "mode": "RGBA",
+      "size": [
+        960,
+        540
+      ],
+      "bytes": 198624,
+      "transparent_pct": 43.0
+    }
+  ],
+  "card_art": [
+    {
+      "file": "card_art_attack.webp",
+      "mode": "RGB",
+      "size": [
+        320,
+        420
+      ],
+      "bytes": 64830
+    },
+    {
+      "file": "card_art_defense.webp",
+      "mode": "RGB",
+      "size": [
+        320,
+        420
+      ],
+      "bytes": 65408
+    },
+    {
+      "file": "card_art_move.webp",
+      "mode": "RGB",
+      "size": [
+        320,
+        420
+      ],
+      "bytes": 58826
+    },
+    {
+      "file": "card_art_trap.webp",
+      "mode": "RGB",
+      "size": [
+        320,
+        420
+      ],
+      "bytes": 55506
+    },
+    {
+      "file": "card_art_steal.webp",
+      "mode": "RGB",
+      "size": [
+        320,
+        420
+      ],
+      "bytes": 58318
+    },
+    {
+      "file": "card_art_chaos.webp",
+      "mode": "RGB",
+      "size": [
+        320,
+        420
+      ],
+      "bytes": 71326
+    }
+  ],
+  "event_hosts": [
+    {
+      "file": "events/event_oracle_deepseek.webp",
+      "mode": "RGBA",
+      "size": [
+        720,
+        900
+      ],
+      "bytes": 157112,
+      "transparent_pct": 40.4
+    },
+    {
+      "file": "events/event_dealer_chatgpt.webp",
+      "mode": "RGBA",
+      "size": [
+        720,
+        900
+      ],
+      "bytes": 172686,
+      "transparent_pct": 36.9
+    },
+    {
+      "file": "events/event_gothic_grok.webp",
+      "mode": "RGBA",
+      "size": [
+        720,
+        900
+      ],
+      "bytes": 150648,
+      "transparent_pct": 38.3
+    }
+  ]
+}
