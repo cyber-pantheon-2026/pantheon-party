@@ -4,11 +4,17 @@ import {
   EffectComposer,
   EffectPass,
   RenderPass,
+  SMAAEffect,
+  SMAAPreset,
   ToneMappingEffect,
   ToneMappingMode,
   VignetteEffect,
 } from 'postprocessing';
 import * as THREE from 'three';
+import {
+  createSafeWebGLRenderer,
+  resolveSafeMsaaSamples,
+} from './webglFactory';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -417,11 +423,9 @@ export class BoardScene3D {
     this.width = Math.max(2, Math.floor(rect.width || container.clientWidth || 800));
     this.height = Math.max(2, Math.floor(rect.height || container.clientHeight || 600));
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
-    });
+    const wantAA = this.quality !== 'fast';
+    const { renderer } = createSafeWebGLRenderer(wantAA);
+    this.renderer = renderer;
     this.renderer.setPixelRatio(this.resolvePixelRatio());
     this.renderer.setSize(this.width, this.height, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -452,15 +456,20 @@ export class BoardScene3D {
     }
 
     // Real PMREM RoomEnvironment IBL for crisp brass/marble/clearcoat specular highlights!
-    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
-    pmremGenerator.compileEquirectangularShader();
-    const roomEnv = new RoomEnvironment();
-    this.envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
-    this.envMap = this.envRenderTarget.texture;
-    this.scene.environment = this.envMap;
-    this.scene.environmentIntensity = 0.72;
-    roomEnv.dispose();
-    pmremGenerator.dispose();
+    try {
+      const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+      pmremGenerator.compileEquirectangularShader();
+      const roomEnv = new RoomEnvironment();
+      this.envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+      this.envMap = this.envRenderTarget.texture;
+      this.scene.environment = this.envMap;
+      this.scene.environmentIntensity = 0.72;
+      roomEnv.dispose();
+      pmremGenerator.dispose();
+    } catch {
+      this.envRenderTarget = null;
+      this.envMap = null;
+    }
 
     this.camera = new THREE.PerspectiveCamera(40, this.width / this.height, 0.4, 180);
     const initialCamDist = this.getDefaultCameraDist();
@@ -594,43 +603,79 @@ export class BoardScene3D {
   }
 
   private setupPostProcessing(): void {
-    // Enable hardware WebGL2 MSAA (4x) on Standard ('balanced') & Ultra to eliminate jagged edges!
-    const msaaSamples = this.renderer.capabilities.isWebGL2
-      ? Math.min(4, this.renderer.capabilities.maxSamples || 4)
-      : 0;
-    const composer = new EffectComposer(this.renderer, {
-      frameBufferType: THREE.HalfFloatType,
-      multisampling: msaaSamples,
-    });
-    const renderPass = new RenderPass(this.scene, this.camera);
-    // Half-resolution 4-level mipmapBlur Bloom: silky glow at minimal GPU fillrate!
-    const bloomEffect = new BloomEffect({
-      mipmapBlur: true,
-      resolutionScale: 0.5,
-      levels: 4,
-      luminanceThreshold: 0.82,
-      intensity: 0.42,
-      radius: 0.42,
-    });
-    const vignetteEffect = new VignetteEffect({
-      eskil: false,
-      offset: 0.38,
-      darkness: this.quality === 'ultra' ? 0.34 : 0.16,
-    });
-    this.vignetteEffect = vignetteEffect;
-    const toneMappingEffect = new ToneMappingEffect({
-      mode: ToneMappingMode.ACES_FILMIC,
-    });
-    const effectPass = new EffectPass(
-      this.camera,
-      bloomEffect,
-      vignetteEffect,
-      toneMappingEffect
-    );
-    composer.addPass(renderPass);
-    composer.addPass(effectPass);
-    composer.setSize(this.width, this.height, false);
-    this.composer = composer;
+    // Query actual WebGL2 hardware gl.MAX_SAMPLES (clamped to <= 4); fall back cleanly to SMAA/0 if unsupported
+    const msaaSamples = resolveSafeMsaaSamples(this.renderer, 4);
+
+    const buildComposer = (
+      frameBufferType: THREE.TextureDataType,
+      multisampling: number,
+      useSmaaFallback: boolean
+    ): EffectComposer => {
+      const composer = new EffectComposer(this.renderer, {
+        frameBufferType,
+        multisampling,
+      });
+      const renderPass = new RenderPass(this.scene, this.camera);
+      // Half-resolution 4-level mipmapBlur Bloom: silky glow at minimal GPU fillrate!
+      const bloomEffect = new BloomEffect({
+        mipmapBlur: true,
+        resolutionScale: 0.5,
+        levels: 4,
+        luminanceThreshold: 0.82,
+        intensity: 0.42,
+        radius: 0.42,
+      });
+      const vignetteEffect = new VignetteEffect({
+        eskil: false,
+        offset: 0.38,
+        darkness: this.quality === 'ultra' ? 0.34 : 0.16,
+      });
+      const toneMappingEffect = new ToneMappingEffect({
+        mode: ToneMappingMode.ACES_FILMIC,
+      });
+      const effectPass = useSmaaFallback
+        ? new EffectPass(
+            this.camera,
+            new SMAAEffect({ preset: SMAAPreset.MEDIUM }),
+            bloomEffect,
+            vignetteEffect,
+            toneMappingEffect
+          )
+        : new EffectPass(
+            this.camera,
+            bloomEffect,
+            vignetteEffect,
+            toneMappingEffect
+          );
+      composer.addPass(renderPass);
+      composer.addPass(effectPass);
+      composer.setSize(this.width, this.height, false);
+      this.vignetteEffect = vignetteEffect;
+      return composer;
+    };
+
+    try {
+      this.composer = buildComposer(
+        THREE.HalfFloatType,
+        msaaSamples,
+        msaaSamples === 0
+      );
+      return;
+    } catch {
+      this.vignetteEffect = null;
+    }
+
+    try {
+      // Driver rejected HalfFloatType or MSAA renderbuffers: fall back safely to 8-bit + SMAA
+      this.composer = buildComposer(THREE.UnsignedByteType, 0, true);
+      return;
+    } catch {
+      this.vignetteEffect = null;
+    }
+
+    // Ultimate fallback: direct renderer path with ACES Filmic tone mapping
+    this.composer = null;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
   }
 
   private setupLights(): void {
@@ -2219,7 +2264,9 @@ export class BoardScene3D {
       this.composer.setSize(this.width, this.height, false);
     }
     this.renderer.toneMapping =
-      quality === 'fast' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+      quality === 'fast' || !this.composer
+        ? THREE.ACESFilmicToneMapping
+        : THREE.NoToneMapping;
     const wantShadows = quality !== 'fast';
     this.renderer.shadowMap.enabled = wantShadows;
     if (this.keyDirLight) {
@@ -3373,7 +3420,15 @@ export class BoardScene3D {
     // 11. Render Frame (Half-res mipmapBlur Bloom in 'balanced'/'ultra', direct fast render in 'fast')
     this.renderer.info.reset();
     if (this.quality !== 'fast' && this.composer) {
-      this.composer.render(dt);
+      try {
+        this.composer.render(dt);
+      } catch {
+        this.composer.dispose();
+        this.composer = null;
+        this.vignetteEffect = null;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.render(this.scene, this.camera);
+      }
     } else {
       this.renderer.render(this.scene, this.camera);
     }
