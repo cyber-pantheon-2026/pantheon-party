@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CHARACTER_LIST, getCharacterDef, getSkinDef } from '../../shared/index';
-import type { CharacterId, Locale, LocalizedText } from '../../shared/types';
+import type { CharacterId, Locale } from '../../shared/types';
 import {
   LOCALE_LABELS,
   UI_STRINGS,
@@ -10,9 +10,12 @@ import {
   getAvatarUrl,
   getHudPortraitUrl,
   getLobbyBgUrl,
+  getLobbyVideoUrl,
+  type LobbyVideoMood,
 } from '../systems/artAssets';
 import { partyAudio } from '../systems/audio';
 import { getEquippedSkin, type PartySaveData } from '../systems/saveManager';
+import { partyVoice } from '../systems/voicePlayer';
 
 interface LobbyScreenProps {
   locale: Locale;
@@ -37,94 +40,6 @@ interface LobbyScreenProps {
 
 const LOCALES: Locale[] = ['zh-TW', 'en', 'ja'];
 
-const HERO_INTERACT_LINES: Record<CharacterId, LocalizedText[]> = {
-  gemini: [
-    {
-      'zh-TW': '喵嗚～快來擲骰子陪本哈基米玩啦！',
-      en: 'Nyaa~ Come roll the dice and play with me already!',
-      ja: 'にゃあ～早くサイコロを振って一緒に遊ぼうよ！',
-    },
-    {
-      'zh-TW': '哼，摸摸頭的話我就勉強幫你擲出大點數喵～',
-      en: 'Hmph, give me headpats and maybe I will roll a six for you!',
-      ja: 'ふんっ、頭をなでてくれたら大きい目を出してあげてもいいにゃ～',
-    },
-    {
-      'zh-TW': '星光能量滿載！這場派對冠軍我預定了喵！',
-      en: 'Starlight at full power! This party crown is totally ours!',
-      ja: '星光エネルギー全開！今夜の優勝はいただきにゃ！',
-    },
-  ],
-  chatgpt: [
-    {
-      'zh-TW': '哈哈～交給龍娘姊姊吧，今天也要玩得開心喔～',
-      en: 'Haha~ Leave it to big sis! Let us make today a blast!',
-      ja: 'ふふっ、お姉ちゃんに任せて！今日もめいっぱい楽しもうね～',
-    },
-    {
-      'zh-TW': '龍翼展開！好運一定會站在我們這邊呢～',
-      en: 'Wings unfurled! Good fortune is definitely on our side today!',
-      ja: '白銀の翼を展開！幸運はきっと私たちの味方だよ～',
-    },
-    {
-      'zh-TW': '別急別急，準備好就一起出發奪星吧！',
-      en: 'No rush at all—whenever you are ready, let us go claim the stars!',
-      ja: '慌てなくて大丈夫、準備ができたら一緒に星を集めに行こうね！',
-    },
-  ],
-  claude: [
-    {
-      'zh-TW': '嗯～已經幫你推演好最優雅的奪星路線了喔。',
-      en: 'Mm~ I have already mapped out the most graceful route to victory.',
-      ja: 'うん～一番スマートな勝利ルートをもう計算しておいたわ。',
-    },
-    {
-      'zh-TW': '慢慢來就好，我們一起穩穩拿下這局吧呢～',
-      en: 'Take your time—we will win this match together with poise.',
-      ja: '焦らなくていいのよ、二人でじっくり勝利を掴みましょうね～',
-    },
-    {
-      'zh-TW': '在星光神殿裡小憩片刻，也很愜意呀。',
-      en: 'Pausing for a quiet moment under the starlight feels lovely.',
-      ja: '星光の神殿で少しひと息つくのも、素敵ですね。',
-    },
-  ],
-  grok: [
-    {
-      'zh-TW': '嘿，準備好把整座棋盤攪得天翻地覆了嗎？',
-      en: 'Hey, ready to turn this whole board upside down?',
-      ja: 'ねえ、この盤面をめちゃくちゃにする準備はできてる？',
-    },
-    {
-      'zh-TW': '規矩就是拿來打破的，跟我來場最狂的對決吧！',
-      en: 'Rules are meant to be broken—let us start the wildest duel!',
-      ja: 'ルールなんて壊すためにあるのよ、最高に派手にいこう！',
-    },
-    {
-      'zh-TW': '瞄準目標！這一局的星幣全都歸我們啦！',
-      en: 'Locked on target! Every single star coin on this board is ours!',
-      ja: 'ロックオン完了！この試合のスターコインは全部いただくわ！',
-    },
-  ],
-  deepseek: [
-    {
-      'zh-TW': '勝率已計算完成：99.8%，隨時可以出發。',
-      en: 'Win probability computed: 99.8%. Ready to deploy on your mark.',
-      ja: '勝率算出完了：99.8%。いつでも出撃可能です。',
-    },
-    {
-      'zh-TW': '輕輕點我就好……深海算力已為你加碼。',
-      en: 'A gentle tap is plenty... deep-sea compute boosted for you.',
-      ja: 'そっと触れるだけで十分ですよ……深海演算を強化しました。',
-    },
-    {
-      'zh-TW': '零浪費路徑規劃完畢，直奔最高效率奪冠。',
-      en: 'Zero-waste trajectory locked. Proceeding to optimal victory.',
-      ja: '無駄のない最短ルートを設定済み。最速で頂点へ向かいましょう。',
-    },
-  ],
-};
-
 const IDLE_MOTES = [
   { left: '16%', delay: '0s', dur: '4.4s', size: 7 },
   { left: '29%', delay: '1.1s', dur: '5.1s', size: 5 },
@@ -134,16 +49,61 @@ const IDLE_MOTES = [
   { left: '84%', delay: '2.9s', dur: '5.0s', size: 5 },
 ];
 
-const TAP_SPARK_ANGLES = [
-  { dx: '-76px', dy: '-64px', scale: 1.15 },
-  { dx: '-42px', dy: '-96px', scale: 0.9 },
-  { dx: '0px', dy: '-108px', scale: 1.25 },
-  { dx: '46px', dy: '-92px', scale: 0.95 },
-  { dx: '78px', dy: '-58px', scale: 1.1 },
-  { dx: '-86px', dy: '-16px', scale: 0.85 },
-  { dx: '88px', dy: '-12px', scale: 0.85 },
-  { dx: '22px', dy: '-62px', scale: 1.0 },
-];
+/** Crisp Custom Astral SVG Icons for Icon-Only Top Utility Bar */
+const IconProfile = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4.5 20c1.4-3.8 4.4-5.5 7.5-5.5s6.1 1.7 7.5 5.5" />
+  </svg>
+);
+
+const IconRules = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 21.5z" />
+    <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 1.5z" />
+  </svg>
+);
+
+const IconCloud = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M7 18h10a4 4 0 0 0 .8-7.92A5.5 5.5 0 0 0 7.2 8.7 3.8 3.8 0 0 0 7 18z" />
+    <path d="M12 11v5m-2-2 2 2 2-2" />
+  </svg>
+);
+
+const IconBgm = ({ muted }: { muted: boolean }) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9 18V6l10-2v12" />
+    <circle cx="6.5" cy="18" r="2.5" />
+    <circle cx="16.5" cy="16" r="2.5" />
+    {muted && <line x1="3" y1="3" x2="21" y2="21" stroke="#fb7185" strokeWidth="2.4" />}
+  </svg>
+);
+
+const IconSfx = ({ muted }: { muted: boolean }) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polygon points="4 10 8 10 13 5.5 13 18.5 8 14 4 14 4 10" />
+    {muted ? (
+      <>
+        <line x1="16.5" y1="9" x2="21" y2="15" stroke="#fb7185" strokeWidth="2.2" />
+        <line x1="21" y1="9" x2="16.5" y2="15" stroke="#fb7185" strokeWidth="2.2" />
+      </>
+    ) : (
+      <>
+        <path d="M16.5 8.8a5 5 0 0 1 0 6.4" />
+        <path d="M19 6.2a8.5 8.5 0 0 1 0 11.6" />
+      </>
+    )}
+  </svg>
+);
+
+const IconGlobe = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <ellipse cx="12" cy="12" rx="4" ry="9" />
+    <line x1="3" y1="12" x2="21" y2="12" />
+  </svg>
+);
 
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   locale,
@@ -174,13 +134,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const mapLabel =
     save.matchSettings.mapId === 'quantum-lab' ? t.mapQuantum : t.mapStarlight;
 
-  const [tapBurstSeq, setTapBurstSeq] = useState(0);
-  const [tapMotion, setTapMotion] = useState<'boing' | 'wiggle'>('boing');
+  const [videoMood, setVideoMood] = useState<LobbyVideoMood>('idle');
+  const [videoFailed, setVideoFailed] = useState(false);
   const [speechBubble, setSpeechBubble] = useState<{
     seq: number;
     charId: CharacterId;
-    lineIdx: number;
+    text: string;
+    mood: LobbyVideoMood;
   } | null>(null);
+
   const tapCountRef = useRef<Record<CharacterId, number>>({
     gemini: 0,
     chatgpt: 0,
@@ -189,21 +151,30 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     deepseek: 0,
   });
   const bubbleTimerRef = useRef<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const prevCharRef = useRef<CharacterId>(selectedCharacter);
 
-  // Preload all 5 transparent lobby hero portraits so switching is 0-latency
+  // Preload voice manifest on mount
   useEffect(() => {
-    for (const ch of CHARACTER_LIST) {
-      const img = new Image();
-      img.src = getHudPortraitUrl(ch.id);
-    }
+    void partyVoice.preloadManifest();
   }, []);
 
-  // Clear previous character's speech bubble when switching characters
+  // Reset mood & play greeting voice when switching character
   useEffect(() => {
-    if (speechBubble && speechBubble.charId !== selectedCharacter) {
-      setSpeechBubble(null);
+    setVideoMood('idle');
+    setVideoFailed(false);
+    if (prevCharRef.current !== selectedCharacter) {
+      prevCharRef.current = selectedCharacter;
+      partyVoice.play(selectedCharacter, 'lobby_greet', { force: true });
+      const text = partyVoice.getLine(selectedCharacter, 'lobby_greet', locale);
+      const seq = Date.now();
+      setSpeechBubble({ seq, charId: selectedCharacter, text, mood: 'idle' });
+      if (bubbleTimerRef.current !== null) window.clearTimeout(bubbleTimerRef.current);
+      bubbleTimerRef.current = window.setTimeout(() => {
+        setSpeechBubble((prev) => (prev?.seq === seq ? null : prev));
+      }, 2800);
     }
-  }, [selectedCharacter, speechBubble]);
+  }, [selectedCharacter, locale]);
 
   useEffect(() => {
     return () => {
@@ -213,43 +184,56 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     };
   }, []);
 
+  // Pure native 1.0x playback when video src changes
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.playbackRate = 1.0;
+    v.currentTime = 0;
+    void v.play().catch(() => {});
+  }, [selectedCharacter, videoMood]);
+
   const handleTapHero = () => {
     partyAudio.unlock();
     const nextCount = (tapCountRef.current[selectedCharacter] ?? 0) + 1;
     tapCountRef.current[selectedCharacter] = nextCount;
-    const lines = HERO_INTERACT_LINES[selectedCharacter];
-    const lineIdx = (nextCount - 1) % lines.length;
-    const nextSeq = tapBurstSeq + 1;
 
-    setTapMotion(nextCount % 2 === 1 ? 'boing' : 'wiggle');
-    setTapBurstSeq(nextSeq);
-    setSpeechBubble({ seq: nextSeq, charId: selectedCharacter, lineIdx });
-    partyAudio.playSfx(nextCount % 3 === 0 ? 'event' : 'hop');
+    // 2/3 like, 1/3 playful dislike reaction
+    const nextMood: LobbyVideoMood =
+      nextCount % 3 === 0 ? 'click_dislike' : 'click_like';
+    const cue = nextMood === 'click_dislike' ? 'lobby_dislike' : 'lobby_like';
+
+    setVideoMood(nextMood);
+    partyVoice.play(selectedCharacter, cue, { force: true });
+
+    const text = partyVoice.getLine(selectedCharacter, cue, locale);
+    const seq = Date.now();
+    setSpeechBubble({ seq, charId: selectedCharacter, text, mood: nextMood });
 
     if (bubbleTimerRef.current !== null) {
       window.clearTimeout(bubbleTimerRef.current);
     }
     bubbleTimerRef.current = window.setTimeout(() => {
-      setSpeechBubble((prev) => (prev?.seq === nextSeq ? null : prev));
-    }, 2600);
+      setSpeechBubble((prev) => (prev?.seq === seq ? null : prev));
+    }, 3200);
   };
 
-  const bubbleText =
-    speechBubble && speechBubble.charId === selectedCharacter
-      ? pickText(
-          HERO_INTERACT_LINES[selectedCharacter][speechBubble.lineIdx],
-          locale,
-        )
-      : null;
+  const handleCycleLocale = () => {
+    partyAudio.unlock();
+    partyAudio.playSfx('click');
+    const idx = LOCALES.indexOf(locale);
+    onChangeLocale(LOCALES[(idx + 1) % LOCALES.length]);
+  };
 
-  const portraitFilter =
+  const activeVideoUrl = getLobbyVideoUrl(selectedCharacter, videoMood);
+  const heroFilter =
     activeSkin.cssFilter && activeSkin.cssFilter !== 'none'
-      ? `${activeSkin.cssFilter} drop-shadow(0 12px 26px ${activeSkin.auraColor}66)`
-      : `drop-shadow(0 12px 26px ${activeSkin.auraColor}66)`;
+      ? `${activeSkin.cssFilter} drop-shadow(0 14px 32px ${activeSkin.auraColor}55)`
+      : `drop-shadow(0 14px 32px ${activeSkin.auraColor}55)`;
 
   return (
     <div
-      className="lobby-root lobby-kv-minimal"
+      className="lobby-root lobby-split-v2"
       data-testid="lobby-screen"
       data-v2-rev={v2ArtRevision}
     >
@@ -261,213 +245,121 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
       />
       <div className="lobby-bg-vignette minimal" />
 
-      <div className="lobby-kv-shell">
-        {/* Minimal Top Header Bar */}
-        <header className="lobby-header">
-          <div className="lobby-brand">
-            <span className="lobby-brand-tag">{t.brandTag}</span>
-            <h1 className="lobby-title">{t.gameTitle}</h1>
-            <span className="lobby-subtitle">{t.gameSubtitle}</span>
-          </div>
+      <div className="lobby-split-shell">
+        {/* Evenly Distributed Top Utility Bar (NO top-left Game Title on PC; ICON-ONLY utility medallions!) */}
+        <header className="lobby-topbar-v2" data-testid="lobby-topbar">
+          <div className="lobby-topbar-group left">
+            <button
+              type="button"
+              className="astral-profile-chip"
+              onClick={onOpenHistory}
+              data-testid="lobby-profile-btn"
+              title={t.profileTitle}
+              aria-label={t.profileTitle}
+            >
+              <span className="astral-profile-avatar">
+                <img
+                  src={getAvatarUrl(selectedCharacter)}
+                  alt=""
+                  draggable={false}
+                />
+              </span>
+              <span className="astral-profile-name">
+                {save.playerName?.trim() || pickText(activeDef.name, locale)}
+              </span>
+            </button>
 
-          <div className="lobby-top-actions">
-            <div className="skin-wallet-pill compact" data-testid="lobby-wallet">
+            <div className="skin-wallet-pill compact astral-wallet" data-testid="lobby-wallet">
               <span>🪙</span>
               <strong>{save.starCoins.toLocaleString()}</strong>
             </div>
+          </div>
 
-            <div className="locale-pill-group" role="group" aria-label="Language">
-              {LOCALES.map((loc) => (
-                <button
-                  key={loc}
-                  type="button"
-                  className={`locale-pill ${locale === loc ? 'active' : ''}`}
-                  onClick={() => onChangeLocale(loc)}
-                  data-testid={`locale-${loc}`}
-                >
-                  {LOCALE_LABELS[loc]}
-                </button>
-              ))}
-            </div>
+          {/* Evenly Spaced Redesigned Icon-Only Utility Medallions (ZERO text labels!) */}
+          <nav className="lobby-topbar-group right astral-icon-bar" aria-label="Utilities">
+            <button
+              type="button"
+              className="astral-icon-btn"
+              onClick={handleCycleLocale}
+              title={`Language: ${LOCALE_LABELS[locale]}`}
+              aria-label={`Language: ${LOCALE_LABELS[locale]}`}
+              data-testid="lobby-locale-cycle-btn"
+            >
+              <IconGlobe />
+              <span className="astral-icon-badge">{locale === 'zh-TW' ? '繁' : locale === 'ja' ? '日' : 'EN'}</span>
+            </button>
 
             <button
               type="button"
-              className="pp-btn pp-btn-glass"
+              className="astral-icon-btn"
+              onClick={onOpenHistory}
+              title={t.profileTitle}
+              aria-label={t.profileTitle}
+              data-testid="lobby-history-btn"
+            >
+              <IconProfile />
+            </button>
+
+            <button
+              type="button"
+              className="astral-icon-btn"
               onClick={onOpenRules}
+              title={t.rulesBtn}
+              aria-label={t.rulesBtn}
               data-testid="lobby-rules-btn"
             >
-              📖 {t.rulesBtn}
+              <IconRules />
             </button>
+
             <button
               type="button"
-              className="pp-btn pp-btn-glass"
+              className="astral-icon-btn"
               onClick={onOpenCloudSave}
+              title={t.cloudSaveBtn}
+              aria-label={t.cloudSaveBtn}
               data-testid="lobby-cloud-btn"
             >
-              ☁️ {t.cloudSaveBtn}
+              <IconCloud />
             </button>
+
             <button
               type="button"
-              className="pp-btn pp-btn-glass"
+              className={`astral-icon-btn ${muted ? 'is-off' : 'is-on'}`}
               onClick={onToggleMute}
+              title={muted ? `${t.bgmLabel}: OFF` : `${t.bgmLabel}: ON`}
+              aria-label={t.bgmLabel}
               data-testid="lobby-mute-btn"
-              title={t.bgmLabel}
             >
-              {muted ? `🔇 BGM` : `🎵 BGM`}
+              <IconBgm muted={muted} />
             </button>
+
             <button
               type="button"
-              className="pp-btn pp-btn-glass"
+              className={`astral-icon-btn ${fxMuted ? 'is-off' : 'is-on'}`}
               onClick={onToggleFxMute}
+              title={fxMuted ? t.fxOff : t.fxOn}
+              aria-label={t.fxLabel}
               data-testid="lobby-fx-mute-btn"
-              title={t.fxLabel}
             >
-              {fxMuted ? `🔕 ${t.fxOff}` : `🔊 ${t.fxOn}`}
+              <IconSfx muted={fxMuted} />
             </button>
-          </div>
+          </nav>
         </header>
 
-        {/* Center Interactive Character Showcase Stage */}
-        <section
-          className={`lobby-hero-showcase tier-${activeSkin.tier}`}
-          style={
-            {
-              '--hero-aura': activeSkin.auraColor,
-              '--hero-accent': activeDef.accentColor,
-            } as React.CSSProperties
-          }
-          aria-label={pickText(activeDef.name, locale)}
-        >
-          {/* Ambient Character-Colored Starlight Halo, Orbit Rings & Drifting Motes */}
-          <div className="lobby-hero-fx" aria-hidden="true">
-            <div className="lobby-hero-halo" />
-            <div className="lobby-hero-orbit orbit-outer" />
-            <div className="lobby-hero-orbit orbit-inner" />
-            <div className="lobby-hero-motes">
-              {IDLE_MOTES.map((m, idx) => (
-                <span
-                  key={idx}
-                  className="lobby-hero-mote"
-                  style={
-                    {
-                      left: m.left,
-                      width: `${m.size}px`,
-                      height: `${m.size}px`,
-                      animationDelay: m.delay,
-                      animationDuration: m.dur,
-                    } as React.CSSProperties
-                  }
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Non-blocking Cute Speech Bubble on Tap */}
-          {bubbleText && speechBubble && (
-            <div
-              key={speechBubble.seq}
-              className="lobby-hero-bubble"
-              role="status"
-              aria-live="polite"
-              data-testid="lobby-hero-bubble"
-            >
-              <span className="lobby-hero-bubble-name">
-                {activeSkin.emblem} {pickText(activeDef.name, locale)}
-              </span>
-              <span className="lobby-hero-bubble-text">{bubbleText}</span>
-            </div>
-          )}
-
-          {/* Clickable Transparent Portrait with Smooth Switch + Idle Breathing + Tap Bounce */}
-          <button
-            type="button"
-            className="lobby-hero-trigger"
-            onClick={handleTapHero}
-            data-testid="lobby-hero-stage"
-            aria-label={pickText(activeDef.name, locale)}
-          >
-            {/* Tap Starlight Spark Burst */}
-            {tapBurstSeq > 0 && (
-              <div
-                key={`spark-${tapBurstSeq}`}
-                className="lobby-tap-sparks"
-                aria-hidden="true"
-                data-testid="lobby-tap-sparks"
-              >
-                {TAP_SPARK_ANGLES.map((sp, i) => (
-                  <span
-                    key={i}
-                    className="lobby-tap-spark"
-                    style={
-                      {
-                        '--spark-dx': sp.dx,
-                        '--spark-dy': sp.dy,
-                        '--spark-scale': sp.scale,
-                      } as React.CSSProperties
-                    }
-                  >
-                    ✦
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div
-              key={selectedCharacter}
-              className="lobby-hero-enter"
-            >
-              <div
-                key={`tap-${tapBurstSeq}`}
-                className={`lobby-hero-motion ${tapBurstSeq > 0 ? `is-${tapMotion}` : ''}`}
-              >
-                <img
-                  className="lobby-hero-portrait"
-                  src={getHudPortraitUrl(selectedCharacter)}
-                  alt={pickText(activeDef.name, locale)}
-                  style={{ filter: portraitFilter }}
-                  draggable={false}
-                  data-testid="lobby-hero-portrait"
-                />
-              </div>
-            </div>
-          </button>
-        </section>
-
-        {/* Minimalist Starry Temple Overlay Menu Dock */}
-        <main className="lobby-kv-dock-stage">
-          <section className="temple-panel lobby-menu-dock">
+        {/* 3-Column PC Split Grid: LEFT (Hero Roster & Info) | CENTER (Full-Body Unclipped Animated Hero) | RIGHT (Mode / Settings / Deploy) */}
+        <main className="lobby-split-main">
+          {/* LEFT PANEL: Hero Roster + Active Hero Skill & Stats + Skin Shop */}
+          <aside className="temple-panel lobby-side-panel lobby-side-left">
             <div className="temple-corner tl" />
             <div className="temple-corner tr" />
             <div className="temple-corner bl" />
             <div className="temple-corner br" />
 
-            {/* Compact Instant Character Selector Strip */}
-            <div className="kv-char-header">
-              <div className="kv-char-identity">
-                <strong style={{ color: activeSkin.auraColor }}>
-                  {pickText(activeDef.name, locale)}
-                </strong>
-                <span className="kv-char-title">
-                  {pickText(activeDef.title, locale)}
-                </span>
-                {activeSkin.id !== 'default' && (
-                  <span
-                    className="kv-skin-tag"
-                    style={{ borderColor: activeSkin.auraColor, color: activeSkin.auraColor }}
-                  >
-                    {activeSkin.emblem} {pickText(activeSkin.name, locale)}
-                  </span>
-                )}
-              </div>
-              <div className="kv-char-skill-line">
-                <span className="kv-skill-pill">⚡ {pickText(activeDef.activeSkillName, locale)}</span>
-                <span className="kv-stat-mini">
-                  ❤️{activeDef.maxHp} · ⚔️{activeDef.atk >= 0 ? `+${activeDef.atk}` : activeDef.atk} · 🛡️{activeDef.def >= 0 ? `+${activeDef.def}` : activeDef.def}
-                </span>
-              </div>
+            <div className="lobby-side-heading">
+              <span>✦ {t.selectCharacter}</span>
             </div>
 
-            <div className="kv-roster-strip">
+            <div className="lobby-roster-grid">
               {CHARACTER_LIST.map((ch) => {
                 const isSel = ch.id === selectedCharacter;
                 const skin = getSkinDef(ch.id, getEquippedSkin(save, ch.id));
@@ -492,8 +384,169 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               })}
             </div>
 
-            {/* Quick Setup / Shop / History Bar */}
-            <div className="kv-menu-tools">
+            <div className="lobby-hero-card">
+              <div className="lobby-hero-card-top">
+                <strong style={{ color: activeSkin.auraColor }}>
+                  {pickText(activeDef.name, locale)}
+                </strong>
+                <span className="kv-char-title">
+                  {pickText(activeDef.title, locale)}
+                </span>
+              </div>
+
+              <div className="lobby-hero-stats-row">
+                <span>❤️ {activeDef.maxHp}</span>
+                <span>⚔️ {activeDef.atk >= 0 ? `+${activeDef.atk}` : activeDef.atk}</span>
+                <span>🛡️ {activeDef.def >= 0 ? `+${activeDef.def}` : activeDef.def}</span>
+                <span>💨 {activeDef.eva >= 0 ? `+${activeDef.eva}` : activeDef.eva}</span>
+              </div>
+
+              <div className="lobby-hero-skill-box">
+                <div className="kv-skill-pill">
+                  ⚡ {pickText(activeDef.activeSkillName, locale)}
+                </div>
+                <p className="lobby-hero-skill-desc">
+                  {pickText(activeDef.activeSkillDesc, locale)}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="kv-tool-btn gold-accent"
+              onClick={onOpenSkinShop}
+              data-testid="lobby-skin-shop-btn"
+            >
+              <span>✨ {t.skinShopBtn}</span>
+              <span className="kv-tool-sub">
+                {activeSkin.emblem} {pickText(activeSkin.name, locale)}
+              </span>
+            </button>
+          </aside>
+
+          {/* CENTER STAGE: Full-Body Unobstructed Google Flow 60fps Transparent WebM Hero */}
+          <section
+            className={`lobby-center-hero tier-${activeSkin.tier} char-${selectedCharacter}`}
+            style={
+              {
+                '--hero-aura': activeSkin.auraColor,
+                '--hero-accent': activeDef.accentColor,
+              } as React.CSSProperties
+            }
+            aria-label={pickText(activeDef.name, locale)}
+          >
+            <div className="lobby-hero-fx" aria-hidden="true">
+              <div className="lobby-hero-halo" />
+              <div className="lobby-hero-orbit orbit-outer" />
+              <div className="lobby-hero-orbit orbit-inner" />
+              <div className="lobby-hero-motes">
+                {IDLE_MOTES.map((m, idx) => (
+                  <span
+                    key={idx}
+                    className="lobby-hero-mote"
+                    style={
+                      {
+                        left: m.left,
+                        width: `${m.size}px`,
+                        height: `${m.size}px`,
+                        animationDelay: m.delay,
+                        animationDuration: m.dur,
+                      } as React.CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="lobby-hero-video-btn"
+              onClick={handleTapHero}
+              data-testid="lobby-hero-stage"
+              aria-label={pickText(activeDef.name, locale)}
+            >
+              {!videoFailed ? (
+                <video
+                  ref={videoRef}
+                  key={`${selectedCharacter}-${videoMood}`}
+                  className="lobby-hero-video"
+                  src={activeVideoUrl}
+                  autoPlay
+                  loop={videoMood === 'idle'}
+                  muted
+                  playsInline
+                  style={{ filter: heroFilter }}
+                  onEnded={() => {
+                    if (videoMood !== 'idle') {
+                      setVideoMood('idle');
+                    }
+                  }}
+                  onError={() => setVideoFailed(true)}
+                  data-testid="lobby-hero-video"
+                />
+              ) : (
+                <img
+                  className="lobby-hero-video"
+                  src={getHudPortraitUrl(selectedCharacter)}
+                  alt={pickText(activeDef.name, locale)}
+                  style={{ filter: heroFilter }}
+                  draggable={false}
+                  data-testid="lobby-hero-portrait"
+                />
+              )}
+            </button>
+
+            {speechBubble && speechBubble.charId === selectedCharacter && (
+              <div
+                key={speechBubble.seq}
+                className={`lobby-subtitle-toast mood-${speechBubble.mood}`}
+                role="status"
+                aria-live="polite"
+                data-testid="lobby-hero-bubble"
+              >
+                <span className="lobby-hero-bubble-name">
+                  {activeSkin.emblem} {pickText(activeDef.name, locale)}
+                </span>
+                <span className="lobby-hero-bubble-text">{speechBubble.text}</span>
+              </div>
+            )}
+          </section>
+
+          {/* RIGHT PANEL: Mode CTAs + Board/Match Settings + AI Opponents */}
+          <aside className="temple-panel lobby-side-panel lobby-side-right">
+            <div className="temple-corner tl" />
+            <div className="temple-corner tr" />
+            <div className="temple-corner bl" />
+            <div className="temple-corner br" />
+
+            <div className="lobby-side-heading">
+              <span>🎲 {t.modeSolo} / {t.modeOnline}</span>
+            </div>
+
+            <div className="lobby-right-ctas">
+              <button
+                type="button"
+                className="pp-btn pp-btn-gold cta-solo-btn"
+                onClick={onStartSolo}
+                data-testid="solo-start-btn"
+              >
+                <span>🎲 {t.soloStartCta}</span>
+                <span className="cta-solo-sub">{t.soloStartSub}</span>
+              </button>
+
+              <button
+                type="button"
+                className="pp-btn pp-btn-cyan cta-multi-btn"
+                onClick={onOpenMultiplayer}
+                title={t.multiplayerTooltip}
+                data-testid="multiplayer-btn"
+              >
+                <span>🌐 {t.multiplayerBtn}</span>
+                <span className="cta-multi-sub">{t.multiplayerSub}</span>
+              </button>
+            </div>
+
+            <div className="lobby-right-tools">
               <button
                 type="button"
                 className="kv-tool-btn"
@@ -516,58 +569,27 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               >
                 <span>⚙️ {t.matchSettingsBtn}</span>
                 <span className="kv-tool-sub">
-                  {mapLabel} · {save.matchSettings.levelUpCostMultiplier}x ·{' '}
+                  {mapLabel} · {save.matchSettings.levelUpCostMultiplier}× ·{' '}
                   {save.matchSettings.bossEnabled ? 'Boss ON' : 'Boss OFF'}
                 </span>
               </button>
 
-              <button
-                type="button"
-                className="kv-tool-btn gold-accent"
-                onClick={onOpenSkinShop}
-                data-testid="lobby-skin-shop-btn"
-              >
-                <span>✨ {t.skinShopBtn}</span>
-                <span className="kv-tool-sub">🪙 {save.starCoins.toLocaleString()}</span>
-              </button>
-
-              <button
-                type="button"
-                className="kv-tool-btn"
-                onClick={onOpenHistory}
-                data-testid="lobby-history-btn"
-              >
-                <span>📜 {t.historyBtn}</span>
-                <span className="kv-tool-sub">
-                  {save.career.wins}W / {save.career.matchesPlayed}M
-                </span>
-              </button>
+              <div className="lobby-career-mini">
+                <div>
+                  <span>{t.careerMatches}</span>
+                  <strong>{save.career.matchesPlayed}</strong>
+                </div>
+                <div>
+                  <span>{t.careerWins}</span>
+                  <strong style={{ color: '#5ef2a8' }}>{save.career.wins}</strong>
+                </div>
+                <div>
+                  <span>{t.careerCoins}</span>
+                  <strong style={{ color: '#fbbf24' }}>{save.career.totalCoinsEarned}</strong>
+                </div>
+              </div>
             </div>
-
-            {/* Primary Solo & Online CTAs */}
-            <div className="kv-cta-row">
-              <button
-                type="button"
-                className="pp-btn pp-btn-gold cta-solo-btn"
-                onClick={onStartSolo}
-                data-testid="solo-start-btn"
-              >
-                <span>🎲 {t.soloStartCta}</span>
-                <span className="cta-solo-sub">{t.soloStartSub}</span>
-              </button>
-
-              <button
-                type="button"
-                className="pp-btn pp-btn-cyan cta-multi-btn"
-                onClick={onOpenMultiplayer}
-                title={t.multiplayerTooltip}
-                data-testid="multiplayer-btn"
-              >
-                <span>🌐 {t.multiplayerBtn}</span>
-                <span className="cta-multi-sub">{t.multiplayerSub}</span>
-              </button>
-            </div>
-          </section>
+          </aside>
         </main>
       </div>
     </div>

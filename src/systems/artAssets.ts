@@ -126,6 +126,29 @@ export function getHudPortraitUrl(charId: CharacterId): string {
   return `./assets_v2/hud_portrait_${charId}.webp`;
 }
 
+export type HeroEmote = 'idle' | 'happy' | 'smug' | 'shock' | 'angry' | 'ko';
+
+const EMOTE_FILE_SET = new Set<string>(
+  typeof __EMOTE_FILES__ !== 'undefined' ? __EMOTE_FILES__ : [],
+);
+
+/** Returns the Game Artist emote WebP if bundled, otherwise falls back cleanly to the HUD portrait (0 x 404). */
+export function getHeroEmoteUrl(charId: CharacterId, emote: HeroEmote): string {
+  if (EMOTE_FILE_SET.has(`${charId}/${emote}.webp`)) {
+    return `./assets_v2/emotes/${charId}/${emote}.webp`;
+  }
+  if (EMOTE_FILE_SET.has(`${charId}/idle.webp`) && emote !== 'idle') {
+    return `./assets_v2/emotes/${charId}/idle.webp`;
+  }
+  return getHudPortraitUrl(charId);
+}
+
+export type LobbyVideoMood = 'idle' | 'click_like' | 'click_dislike';
+
+export function getLobbyVideoUrl(charId: CharacterId, mood: LobbyVideoMood): string {
+  return `./assets_v2/lobby_videos/${charId}_${mood}.webm`;
+}
+
 export function getBossStandeeUrl(): string {
   if (BUNDLED_EXPRESSION_FILES.has('standee_boss_jensen.webp')) {
     return './assets_v2/expressions/standee_boss_jensen.webp';

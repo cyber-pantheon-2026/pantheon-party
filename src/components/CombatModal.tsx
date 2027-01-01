@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   getActorPlayerIdForPhase,
   getCardDef,
@@ -14,6 +14,7 @@ import type {
 } from '../../shared/types';
 import { UI_STRINGS, fmt, pickText } from '../i18n/translations';
 import { getCutInUrl, getHudPortraitUrl } from '../systems/artAssets';
+import { partyAudio } from '../systems/audio';
 
 interface CombatModalProps {
   state: GameState;
@@ -62,7 +63,6 @@ function resolveFighter(
         accent: mob.isBoss ? '#ff4d6d' : '#f472b6',
       };
     }
-    // Mob defeated and removed on resolution fallback
     const isBoss = id.includes('boss') || id.includes('jensen');
     const isDrone = id.includes('drone');
     return {
@@ -92,7 +92,7 @@ function resolveFighter(
   const def = getCharacterDef(player.characterId);
   return {
     id: player.id,
-    name: pickText(def.name, locale),
+    name: player.name?.trim() || pickText(def.name, locale),
     portrait: getHudPortraitUrl(player.characterId),
     hp: player.hp,
     maxHp: player.maxHp,
@@ -131,6 +131,8 @@ const RollCard: React.FC<{
   </div>
 );
 
+const RESOLVE_AUTO_MS = 1000;
+
 export const CombatModal: React.FC<CombatModalProps> = ({
   state,
   humanPlayerId,
@@ -141,20 +143,55 @@ export const CombatModal: React.FC<CombatModalProps> = ({
   const combat = state.activeCombat;
   const [selectedAtkCard, setSelectedAtkCard] = useState<CardId | undefined>(undefined);
   const [selectedDefCard, setSelectedDefCard] = useState<CardId | undefined>(undefined);
+  const [impactFlash, setImpactFlash] = useState<'none' | 'attack' | 'resolve'>('none');
+  const lastStepKeyRef = useRef<string>('');
 
   useEffect(() => {
     setSelectedAtkCard(undefined);
     setSelectedDefCard(undefined);
   }, [combat?.id, combat?.step]);
 
-  // Auto-advance resolved combat smoothly (still clickable immediately!)
+  // Trigger punchy Combat VFX + Web Audio SFX on attack roll & resolution for BOTH PvP & Monster/Boss fights!
+  useEffect(() => {
+    if (!combat) return undefined;
+    const stepKey = `${combat.id}:${combat.step}`;
+    if (lastStepKeyRef.current === stepKey) return undefined;
+    lastStepKeyRef.current = stepKey;
+
+    if (combat.step === 'defender_choice') {
+      partyAudio.playSfx('attack');
+      setImpactFlash('attack');
+      const id = window.setTimeout(() => setImpactFlash('none'), 420);
+      return () => window.clearTimeout(id);
+    }
+
+    if (combat.step === 'resolved') {
+      const defFighter = resolveFighter(state, combat.defenderId, combat.defenderIsMob, locale);
+      if (combat.escaped || (combat.defenderAction === 'evade' && combat.damageToDefender === 0)) {
+        partyAudio.playSfx('evade');
+      } else if (defFighter.hp <= 0) {
+        partyAudio.playSfx('ko');
+      } else if (combat.damageToDefender > 0 || combat.damageToAttacker > 0) {
+        partyAudio.playSfx('clash');
+        window.setTimeout(() => partyAudio.playSfx('damage'), 90);
+      } else {
+        partyAudio.playSfx('clash');
+      }
+      setImpactFlash('resolve');
+      const id = window.setTimeout(() => setImpactFlash('none'), 650);
+      return () => window.clearTimeout(id);
+    }
+    return undefined;
+  }, [combat, state, locale]);
+
+  // Auto-advance resolved combat cleanly in 1.0s (with visible bottom progress bar!)
   useEffect(() => {
     if (!combat || combat.step !== 'resolved') return undefined;
     const actor = getActorPlayerIdForPhase(state);
     if (actor !== humanPlayerId) return undefined;
     const timer = window.setTimeout(() => {
       onDispatch({ type: 'combat_acknowledge' });
-    }, 2400);
+    }, RESOLVE_AUTO_MS);
     return () => window.clearTimeout(timer);
   }, [combat?.id, combat?.step, state, humanPlayerId, onDispatch, combat]);
 
@@ -164,6 +201,12 @@ export const CombatModal: React.FC<CombatModalProps> = ({
   const attacker = resolveFighter(state, combat.attackerId, combat.attackerIsMob, locale);
   const defender = resolveFighter(state, combat.defenderId, combat.defenderIsMob, locale);
   const isBossFight = attacker.isBoss || defender.isBoss;
+  const isResolved = combat.step === 'resolved';
+  const defDamaged = isResolved && combat.damageToDefender > 0;
+  const atkDamaged = isResolved && combat.damageToAttacker > 0;
+  const defEvaded =
+    isResolved &&
+    (combat.escaped || (combat.defenderAction === 'evade' && combat.damageToDefender === 0));
 
   const actorId = getActorPlayerIdForPhase(state);
   const isHumanActing = actorId === humanPlayerId;
@@ -183,7 +226,27 @@ export const CombatModal: React.FC<CombatModalProps> = ({
 
   return (
     <div className="modal-backdrop" data-testid="combat-modal">
-      <div className={`modal-card combat-modal ${isBossFight ? 'boss-mode' : ''}`}>
+      <div
+        className={`modal-card combat-modal ${isBossFight ? 'boss-mode' : ''} ${impactFlash === 'resolve' && (defDamaged || atkDamaged) ? 'combat-shake' : ''}`}
+      >
+        {/* Punchy Slash & Energy Burst VFX Overlay */}
+        {impactFlash !== 'none' && (
+          <div className={`combat-vfx-layer flash-${impactFlash}`} aria-hidden="true">
+            <svg className="combat-slash-svg" viewBox="0 0 400 220" preserveAspectRatio="none">
+              <path
+                d="M40 190 L195 95 L165 128 L365 25 L210 132 L240 98 Z"
+                fill={isBossFight ? '#ff4d6d' : '#fde047'}
+                opacity="0.92"
+              />
+              <path
+                d="M70 40 L215 110 L185 112 L340 185 L190 120 L215 118 Z"
+                fill="#38bdf8"
+                opacity="0.72"
+              />
+            </svg>
+          </div>
+        )}
+
         <div className="modal-header">
           <h2 className="modal-title">
             {isBossFight ? `🔥 ${t.bossDuelTitle}` : `⚔️ ${t.combatTitle}`}
@@ -205,16 +268,25 @@ export const CombatModal: React.FC<CombatModalProps> = ({
         {/* Side-by-side fighters */}
         <div className="combat-fighters">
           {/* Attacker */}
-          <div className="fighter-card attacker">
+          <div
+            className={`fighter-card attacker ${impactFlash === 'attack' ? 'lunging' : ''} ${atkDamaged ? 'hit-flash' : ''}`}
+          >
             <span style={{ fontSize: 11, fontWeight: 900, color: '#ff77c4' }}>
               ⚔️ {t.attackerLabel}
             </span>
-            <img
-              className="fighter-portrait"
-              src={attacker.portrait}
-              alt={attacker.name}
-              draggable={false}
-            />
+            <div className="fighter-portrait-wrap">
+              <img
+                className="fighter-portrait"
+                src={attacker.portrait}
+                alt={attacker.name}
+                draggable={false}
+              />
+              {atkDamaged && (
+                <div className="combat-float-dmg counter" data-testid="combat-atk-dmg">
+                  -{combat.damageToAttacker}
+                </div>
+              )}
+            </div>
             <div style={{ fontSize: 17, fontWeight: 900, color: attacker.accent }}>
               {attacker.name}
             </div>
@@ -242,16 +314,33 @@ export const CombatModal: React.FC<CombatModalProps> = ({
           <div className="combat-vs">VS</div>
 
           {/* Defender */}
-          <div className="fighter-card defender">
+          <div
+            className={`fighter-card defender ${defDamaged ? 'hit-flash' : ''} ${defEvaded ? 'evade-flash' : ''}`}
+          >
             <span style={{ fontSize: 11, fontWeight: 900, color: '#66e8ff' }}>
               🛡️ {t.defenderLabel}
             </span>
-            <img
-              className="fighter-portrait"
-              src={defender.portrait}
-              alt={defender.name}
-              draggable={false}
-            />
+            <div className="fighter-portrait-wrap">
+              <img
+                className="fighter-portrait"
+                src={defender.portrait}
+                alt={defender.name}
+                draggable={false}
+              />
+              {defDamaged && (
+                <div className="combat-float-dmg" data-testid="combat-def-dmg">
+                  -{combat.damageToDefender}
+                </div>
+              )}
+              {defEvaded && (
+                <div className="combat-float-dmg evade">
+                  {combat.escaped ? 'ESCAPE!' : 'DODGE!'}
+                </div>
+              )}
+              {isResolved && defender.hp <= 0 && (
+                <div className="combat-ko-stamp">KO!</div>
+              )}
+            </div>
             <div style={{ fontSize: 17, fontWeight: 900, color: defender.accent }}>
               {defender.name}
             </div>
@@ -478,7 +567,7 @@ export const CombatModal: React.FC<CombatModalProps> = ({
           </div>
         )}
 
-        {/* Step 3: Combat Resolved Summary */}
+        {/* Step 3: Combat Resolved Summary + 1.0s Animated Bottom Progress Bar */}
         {combat.step === 'resolved' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div
@@ -542,6 +631,15 @@ export const CombatModal: React.FC<CombatModalProps> = ({
                 ⏳ {t.waitingOpponent}
               </div>
             )}
+
+            {/* Visible 1.0s Bottom Countdown Progress Bar */}
+            <div className="combat-auto-bar" data-testid="combat-auto-bar" aria-hidden="true">
+              <div
+                key={`bar-${combat.id}`}
+                className="combat-auto-bar-fill"
+                style={{ animationDuration: `${RESOLVE_AUTO_MS}ms` }}
+              />
+            </div>
           </div>
         )}
       </div>

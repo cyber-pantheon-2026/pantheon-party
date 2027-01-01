@@ -1,0 +1,85 @@
+{
+  "engine": "voicevox_core_0.17.2",
+  "characters": {
+    "gemini": {
+      "speakerName": "VOICEVOX:春日部つむぎ",
+      "clips": {
+        "lobby_greet": "./assets_v2/voices/gemini/lobby_greet.mp3",
+        "lobby_like": "./assets_v2/voices/gemini/lobby_like.mp3",
+        "lobby_dislike": "./assets_v2/voices/gemini/lobby_dislike.mp3",
+        "turn_start": "./assets_v2/voices/gemini/turn_start.mp3",
+        "roll_high": "./assets_v2/voices/gemini/roll_high.mp3",
+        "roll_low": "./assets_v2/voices/gemini/roll_low.mp3",
+        "play_card": "./assets_v2/voices/gemini/play_card.mp3",
+        "skill_cast": "./assets_v2/voices/gemini/skill_cast.mp3",
+        "duel_start": "./assets_v2/voices/gemini/duel_start.mp3",
+        "hit_trap": "./assets_v2/voices/gemini/hit_trap.mp3",
+        "victory": "./assets_v2/voices/gemini/victory.mp3"
+      }
+    },
+    "chatgpt": {
+      "speakerName": "VOICEVOX:四国めたん",
+      "clips": {
+        "lobby_greet": "./assets_v2/voices/chatgpt/lobby_greet.mp3",
+        "lobby_like": "./assets_v2/voices/chatgpt/lobby_like.mp3",
+        "lobby_dislike": "./assets_v2/voices/chatgpt/lobby_dislike.mp3",
+        "turn_start": "./assets_v2/voices/chatgpt/turn_start.mp3",
+        "roll_high": "./assets_v2/voices/chatgpt/roll_high.mp3",
+        "roll_low": "./assets_v2/voices/chatgpt/roll_low.mp3",
+        "play_card": "./assets_v2/voices/chatgpt/play_card.mp3",
+        "skill_cast": "./assets_v2/voices/chatgpt/skill_cast.mp3",
+        "duel_start": "./assets_v2/voices/chatgpt/duel_start.mp3",
+        "hit_trap": "./assets_v2/voices/chatgpt/hit_trap.mp3",
+        "victory": "./assets_v2/voices/chatgpt/victory.mp3"
+      }
+    },
+    "claude": {
+      "speakerName": "VOICEVOX:九州そら",
+      "clips": {
+        "lobby_greet": "./assets_v2/voices/claude/lobby_greet.mp3",
+        "lobby_like": "./assets_v2/voices/claude/lobby_like.mp3",
+        "lobby_dislike": "./assets_v2/voices/claude/lobby_dislike.mp3",
+        "turn_start": "./assets_v2/voices/claude/turn_start.mp3",
+        "roll_high": "./assets_v2/voices/claude/roll_high.mp3",
+        "roll_low": "./assets_v2/voices/claude/roll_low.mp3",
+        "play_card": "./assets_v2/voices/claude/play_card.mp3",
+        "skill_cast": "./assets_v2/voices/claude/skill_cast.mp3",
+        "duel_start": "./assets_v2/voices/claude/duel_start.mp3",
+        "hit_trap": "./assets_v2/voices/claude/hit_trap.mp3",
+        "victory": "./assets_v2/voices/claude/victory.mp3"
+      }
+    },
+    "deepseek": {
+      "speakerName": "VOICEVOX:WhiteCUL",
+      "clips": {
+        "lobby_greet": "./assets_v2/voices/deepseek/lobby_greet.mp3",
+        "lobby_like": "./assets_v2/voices/deepseek/lobby_like.mp3",
+        "lobby_dislike": "./assets_v2/voices/deepseek/lobby_dislike.mp3",
+        "turn_start": "./assets_v2/voices/deepseek/turn_start.mp3",
+        "roll_high": "./assets_v2/voices/deepseek/roll_high.mp3",
+        "roll_low": "./assets_v2/voices/deepseek/roll_low.mp3",
+        "play_card": "./assets_v2/voices/deepseek/play_card.mp3",
+        "skill_cast": "./assets_v2/voices/deepseek/skill_cast.mp3",
+        "duel_start": "./assets_v2/voices/deepseek/duel_start.mp3",
+        "hit_trap": "./assets_v2/voices/deepseek/hit_trap.mp3",
+        "victory": "./assets_v2/voices/deepseek/victory.mp3"
+      }
+    },
+    "grok": {
+      "speakerName": "VOICEVOX:冥鳴ひまり",
+      "clips": {
+        "lobby_greet": "./assets_v2/voices/grok/lobby_greet.mp3",
+        "lobby_like": "./assets_v2/voices/grok/lobby_like.mp3",
+        "lobby_dislike": "./assets_v2/voices/grok/lobby_dislike.mp3",
+        "turn_start": "./assets_v2/voices/grok/turn_start.mp3",
+        "roll_high": "./assets_v2/voices/grok/roll_high.mp3",
+        "roll_low": "./assets_v2/voices/grok/roll_low.mp3",
+        "play_card": "./assets_v2/voices/grok/play_card.mp3",
+        "skill_cast": "./assets_v2/voices/grok/skill_cast.mp3",
+        "duel_start": "./assets_v2/voices/grok/duel_start.mp3",
+        "hit_trap": "./assets_v2/voices/grok/hit_trap.mp3",
+        "victory": "./assets_v2/voices/grok/victory.mp3"
+      }
+    }
+  }
+}

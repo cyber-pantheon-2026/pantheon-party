@@ -34,15 +34,28 @@ export const DiceWidget: React.FC<DiceWidgetProps> = ({
   const activePlayer = state.players[state.activePlayerIndex];
   const humanDef = getCharacterDef(humanPlayer.characterId);
   const activeDef = getCharacterDef(activePlayer.characterId);
+  const activeDisplayName =
+    activePlayer.name?.trim() || pickText(activeDef.name, locale);
 
   const [animating, setAnimating] = useState(false);
+  const [tumblingNum, setTumblingNum] = useState(6);
   const lastRollSeq = state.lastDiceRoll?.seq ?? 0;
 
   useEffect(() => {
-    if (lastRollSeq === 0) return;
+    if (lastRollSeq === 0) return undefined;
     setAnimating(true);
-    const id = window.setTimeout(() => setAnimating(false), 1480);
-    return () => window.clearTimeout(id);
+    const spinInterval = window.setInterval(() => {
+      setTumblingNum((prev) => ((prev % 6) + 1));
+    }, 85);
+    const stopSpin = window.setTimeout(() => {
+      window.clearInterval(spinInterval);
+    }, 660);
+    const endId = window.setTimeout(() => setAnimating(false), 1520);
+    return () => {
+      window.clearInterval(spinInterval);
+      window.clearTimeout(stopSpin);
+      window.clearTimeout(endId);
+    };
   }, [lastRollSeq]);
 
   const canRollMove = isHumanTurn && state.phase === 'turn_start' && !humanPlayer.isKo;
@@ -60,13 +73,12 @@ export const DiceWidget: React.FC<DiceWidgetProps> = ({
 
   return (
     <div className="pop-action-dock" data-testid="dice-widget">
-      {/* Left Column: Hot-Pink SKILL Pill + Play Card 0/1 Pill (Exact Screenshot 1!) */}
+      {/* Left Column: Hot-Pink SKILL Pill + Play Card 0/1 Pill */}
       <div className="pop-skill-col">
-        {/* Rolled dice floating badge when rolling/moving */}
         {(animating || (state.phase === 'moving' && state.stepsRemaining > 0)) && (
           <div className="pop-roll-result-chip">
             <span className="pop-roll-dice-vals">
-              🎲 {diceValues.length > 0 ? diceValues.join('+') : lastRollTotal ?? ''}
+              🎲 {diceValues.length > 0 ? diceValues.join('+') : lastRollTotal ?? tumblingNum}
             </span>
             {state.phase === 'moving' && state.stepsRemaining > 0 && (
               <span className="pop-steps-left">
@@ -148,14 +160,16 @@ export const DiceWidget: React.FC<DiceWidgetProps> = ({
               />
             </svg>
             <span className="pop-move-orb-main idle-val">
-              {state.phase === 'moving'
-                ? state.stepsRemaining
-                : lastRollTotal ?? '🎲'}
+              {animating
+                ? tumblingNum
+                : state.phase === 'moving'
+                  ? state.stepsRemaining
+                  : lastRollTotal ?? '🎲'}
             </span>
             <span className="pop-move-orb-sub idle-label">
               {state.phase === 'moving'
                 ? fmt(t.movingSteps, { n: state.stepsRemaining })
-                : pickText(activeDef.name, locale)}
+                : activeDisplayName}
             </span>
           </div>
         )}

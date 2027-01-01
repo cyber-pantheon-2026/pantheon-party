@@ -2,7 +2,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getCharacterDef, getSkinDef } from '../../shared/index';
 import type { Locale, PlayerState } from '../../shared/types';
 import { UI_STRINGS, fmt, pickText } from '../i18n/translations';
-import { getAvatarUrl, getHudPortraitUrl } from '../systems/artAssets';
+import {
+  getAvatarUrl,
+  getHeroEmoteUrl,
+  getHudPortraitUrl,
+  type HeroEmote,
+} from '../systems/artAssets';
+import { partyAudio } from '../systems/audio';
+
+export interface ActiveEmoteState {
+  emote: HeroEmote;
+  bubble?: string;
+  seq: number;
+}
 
 interface PlayerHudProps {
   players: PlayerState[];
@@ -11,11 +23,22 @@ interface PlayerHudProps {
   locale: Locale;
   v2ArtRevision: number;
   isOnline?: boolean;
+  emoteState?: ActiveEmoteState | null;
+  onTriggerQuickEmote?: (emote: HeroEmote) => void;
   onInspectPlayer?: (player: PlayerState) => void;
 }
 
 const RANK_LABELS = ['1st', '2nd', '3rd', '4th'];
 const RANK_COLORS = ['#ff4d6d', '#84f527', '#38bdf8', '#fb923c'];
+
+const QUICK_EMOTES: { emote: HeroEmote; icon: string; label: Record<Locale, string> }[] = [
+  { emote: 'happy', icon: '😄', label: { 'zh-TW': '開心', en: 'Happy', ja: '嬉しい' } },
+  { emote: 'smug', icon: '😏', label: { 'zh-TW': '得意', en: 'Smug', ja: 'ドヤ顔' } },
+  { emote: 'shock', icon: '😱', label: { 'zh-TW': '驚訝', en: 'Shock', ja: 'びっくり' } },
+  { emote: 'angry', icon: '💢', label: { 'zh-TW': '生氣', en: 'Angry', ja: 'ぷんぷん' } },
+  { emote: 'ko', icon: '😵', label: { 'zh-TW': '暈倒', en: 'KO', ja: 'ダウン' } },
+  { emote: 'idle', icon: '✨', label: { 'zh-TW': '待機', en: 'Calm', ja: '待機' } },
+];
 
 const StarIcon: React.FC<{ filled: boolean }> = ({ filled }) => (
   <svg
@@ -69,6 +92,8 @@ const PlayerStackRow: React.FC<{
           ? '#ff5e8e'
           : '#84f527';
 
+  const displayName = player.name?.trim() || pickText(def.name, locale);
+
   return (
     <div
       className={`pop-hud-row ${isActive ? 'active-turn' : ''} ${player.isKo ? 'is-ko' : ''} ${onInspect ? 'clickable-profile' : ''}`}
@@ -81,7 +106,6 @@ const PlayerStackRow: React.FC<{
     >
       {/* Left Avatar Cluster */}
       <div className="pop-avatar-cluster">
-        {/* Rank badge (1st / 2nd / 3rd / 4th) */}
         <span
           className="pop-rank-badge"
           style={{ color: RANK_COLORS[rankIndex] ?? '#fff' }}
@@ -89,10 +113,8 @@ const PlayerStackRow: React.FC<{
           {RANK_LABELS[rankIndex] ?? `${rankIndex + 1}th`}
         </span>
 
-        {/* YOU pop tag on human player */}
         {isHuman && <span className="pop-you-tag">{t.youBadge}</span>}
 
-        {/* Thick black-bordered chibi avatar */}
         <div
           className="pop-avatar-frame"
           style={{
@@ -101,14 +123,13 @@ const PlayerStackRow: React.FC<{
         >
           <img
             src={getAvatarUrl(player.characterId)}
-            alt={pickText(def.name, locale)}
+            alt={displayName}
             style={{ filter: skin.cssFilter }}
             draggable={false}
           />
           {player.isKo && <div className="pop-ko-stamp">KO</div>}
         </div>
 
-        {/* Bold oversized colorful HP fraction overlapping bottom-left of avatar */}
         <div className="pop-hp-fraction" title={`HP ${player.hp}/${player.maxHp}`}>
           <span className="pop-hp-curr" style={{ color: hpColor }}>
             {player.hp}
@@ -120,15 +141,13 @@ const PlayerStackRow: React.FC<{
 
       {/* Right Info Column */}
       <div className="pop-hud-info">
-        {/* Name Pill + Active Turn Arrow */}
         <div className="pop-name-pill">
           <span
             className="pop-name-text"
             style={{ color: isHuman ? '#ffeaa7' : def.accentColor }}
+            title={displayName}
           >
-            {isOnline && !player.isAi && player.name
-              ? player.name
-              : pickText(def.name, locale)}
+            {displayName}
           </span>
           {isOnline && player.isAi && (
             <span className="pop-ai-chip">{t.aiBadge}</span>
@@ -143,7 +162,6 @@ const PlayerStackRow: React.FC<{
           </span>
         </div>
 
-        {/* Gold Coin Badge + 3 Chunky Star Outlines */}
         <div className="pop-coin-stars-row">
           <span className={`pop-coin-badge ${coinPulse ? 'pulse' : ''}`}>
             <span className="pop-coin-disc">✦</span>
@@ -157,7 +175,6 @@ const PlayerStackRow: React.FC<{
           </span>
         </div>
 
-        {/* Compact Status / Buff Micro-Strip */}
         {(player.isKo ||
           player.extraRollDice > 0 ||
           player.fixedMoveValue !== null ||
@@ -201,6 +218,8 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
   locale,
   v2ArtRevision,
   isOnline = false,
+  emoteState = null,
+  onTriggerQuickEmote,
   onInspectPlayer,
 }) => {
   const human = players.find((p) => p.id === humanPlayerId) ?? players[0];
@@ -209,7 +228,26 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
 
   const prevHpRef = useRef(human.hp);
   const prevLevelRef = useRef(human.level);
-  const [heroAnim, setHeroAnim] = useState<'idle' | 'hurt' | 'levelup'>('idle');
+  const [heroAnim, setHeroAnim] = useState<'idle' | 'hurt' | 'levelup' | 'pop'>('idle');
+  const [emoteFallback, setEmoteFallback] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const effectiveEmote: HeroEmote = human.isKo
+    ? 'ko'
+    : emoteState?.emote ?? 'idle';
+
+  // Reset fallback whenever character or emote changes
+  useEffect(() => {
+    setEmoteFallback(false);
+  }, [human.characterId, effectiveEmote, v2ArtRevision]);
+
+  // Spring pop animation on emote change
+  useEffect(() => {
+    if (!emoteState?.seq) return undefined;
+    setHeroAnim('pop');
+    const id = window.setTimeout(() => setHeroAnim('idle'), 560);
+    return () => window.clearTimeout(id);
+  }, [emoteState?.seq]);
 
   useEffect(() => {
     if (human.hp < prevHpRef.current) {
@@ -247,9 +285,13 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
     return map;
   }, [players]);
 
+  const portraitSrc = emoteFallback
+    ? getHudPortraitUrl(human.characterId)
+    : getHeroEmoteUrl(human.characterId, effectiveEmote);
+
   return (
     <>
-      {/* Left Vertical Stack of All 4 Players (Exact Screenshot 1!) */}
+      {/* Left Vertical Stack of All 4 Players */}
       <aside className="pop-left-stack" aria-label="Players HUD">
         {players.map((p, idx) => (
           <PlayerStackRow
@@ -266,25 +308,83 @@ export const PlayerHud: React.FC<PlayerHudProps> = ({
         ))}
       </aside>
 
-      {/* Bottom-Left Large Pop-Anime Protagonist Bust Portrait (pointer-events: none!) */}
+      {/* Bottom-Left Large Reactive Character Emote Bust + Quick Emote Picker */}
       <div
-        className={`hero-bust-anchor anim-${heroAnim} ${human.isKo ? 'is-ko' : ''}`}
+        className={`hero-bust-anchor anim-${heroAnim} emote-${effectiveEmote} ${human.isKo ? 'is-ko' : ''}`}
         data-testid="hero-bust-portrait"
+        data-emote={effectiveEmote}
         data-v2-rev={v2ArtRevision}
         style={{ '--char-accent': humanSkin.auraColor } as React.CSSProperties}
       >
         <div className="hero-bust-aura" />
+
+        {/* Speech Bubble above Bottom-Left Character */}
+        {emoteState?.bubble && (
+          <div
+            key={emoteState.seq}
+            className="hero-emote-bubble"
+            role="status"
+            aria-live="polite"
+            data-testid="hero-emote-bubble"
+          >
+            {emoteState.bubble}
+          </div>
+        )}
+
         <img
-          src={getHudPortraitUrl(human.characterId)}
-          alt={pickText(humanDef.name, locale)}
+          src={portraitSrc}
+          alt={human.name || pickText(humanDef.name, locale)}
           className="hero-bust-img"
           style={{ filter: humanSkin.cssFilter }}
+          onError={() => setEmoteFallback(true)}
           draggable={false}
         />
-        <div className="hero-bust-stats-pill">
-          <span>⚔️ {humanDef.atk >= 0 ? `+${humanDef.atk}` : humanDef.atk}</span>
-          <span>🛡️ {humanDef.def >= 0 ? `+${humanDef.def}` : humanDef.def}</span>
-          <span>💨 {humanDef.eva >= 0 ? `+${humanDef.eva}` : humanDef.eva}</span>
+
+        <div className="hero-bust-bottom-row">
+          <div className="hero-bust-stats-pill">
+            <span>⚔️ {humanDef.atk >= 0 ? `+${humanDef.atk}` : humanDef.atk}</span>
+            <span>🛡️ {humanDef.def >= 0 ? `+${humanDef.def}` : humanDef.def}</span>
+            <span>💨 {humanDef.eva >= 0 ? `+${humanDef.eva}` : humanDef.eva}</span>
+          </div>
+
+          {onTriggerQuickEmote && (
+            <div className="hero-emote-picker-wrap">
+              <button
+                type="button"
+                className={`hero-emote-toggle-btn ${pickerOpen ? 'open' : ''}`}
+                onClick={() => {
+                  partyAudio.playSfx('click');
+                  setPickerOpen((o) => !o);
+                }}
+                title={locale === 'zh-TW' ? '快捷表情' : locale === 'ja' ? 'エモート' : 'Quick Emotes'}
+                aria-label="Quick Emotes"
+                data-testid="quick-emote-btn"
+              >
+                😊
+              </button>
+
+              {pickerOpen && (
+                <div className="hero-emote-popover" data-testid="quick-emote-popover">
+                  {QUICK_EMOTES.map((item) => (
+                    <button
+                      key={item.emote}
+                      type="button"
+                      className={`hero-emote-opt ${effectiveEmote === item.emote ? 'active' : ''}`}
+                      onClick={() => {
+                        partyAudio.playSfx('hop');
+                        onTriggerQuickEmote(item.emote);
+                        setPickerOpen(false);
+                      }}
+                      title={item.label[locale]}
+                      data-testid={`quick-emote-${item.emote}`}
+                    >
+                      <span>{item.icon}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </>

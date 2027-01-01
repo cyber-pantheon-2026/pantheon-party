@@ -23,12 +23,15 @@ import type {
   SkinId,
 } from '../shared/types';
 import { UI_STRINGS, fmt, pickText } from './i18n/translations';
-import { probeV2ArtPack } from './systems/artAssets';
+import { probeV2ArtPack, type HeroEmote } from './systems/artAssets';
 import { partyAudio } from './systems/audio';
+import { assignUniqueParticipantNames } from './systems/nickname';
+import { partyVoice, type PartyVoiceCue } from './systems/voicePlayer';
 import {
   computeStarCoinReward,
   equipSkin,
   getEquippedSkin,
+  getFavoriteCharacter,
   loadLocalSave,
   purchaseSkin,
   recordMatchResult,
@@ -38,7 +41,8 @@ import {
 } from './systems/saveManager';
 import { LobbyScreen } from './components/LobbyScreen';
 import { GameBoard3D } from './components/GameBoard3D';
-import { PlayerHud } from './components/PlayerHud';
+import { PlayerHud, type ActiveEmoteState } from './components/PlayerHud';
+import { NicknameModal } from './components/NicknameModal';
 import { DiceWidget } from './components/DiceWidget';
 import { CardHand, type PendingPickerState } from './components/CardHand';
 import { CombatModal } from './components/CombatModal';
@@ -107,6 +111,9 @@ declare global {
         expr: 'normal' | 'angry' | 'defeated' | 'happy'
       ) => void;
       getPerfMetrics: () => ScenePerfMetrics | null;
+      setMockOnlineChat?: (enabled: boolean) => void;
+      triggerEmote?: (emote: HeroEmote) => void;
+      triggerTestCombat?: () => void;
     };
   }
 }
@@ -132,35 +139,37 @@ function buildSoloMatch(
   settings: MatchSettings,
   equippedSkins: Partial<Record<CharacterId, SkinId>>,
   locale: Locale,
+  playerName?: string,
 ): GameState {
   const humanDef = getCharacterDef(selectedCharacter);
+  const rawPlayers = [
+    {
+      id: HUMAN_PLAYER_ID,
+      name: playerName?.trim() || pickText(humanDef.name, locale),
+      characterId: selectedCharacter,
+      skinId: equippedSkins[selectedCharacter] ?? 'default',
+      isAi: false,
+      connected: true,
+    },
+    ...aiOpponents.map((charId, idx) => {
+      const def = getCharacterDef(charId);
+      return {
+        id: `ai-${idx + 2}`,
+        name: pickText(def.name, locale),
+        characterId: charId,
+        skinId: equippedSkins[charId] ?? 'default',
+        isAi: true,
+        connected: true,
+      };
+    }),
+  ];
   return createInitialGameState({
     seed: Date.now() & 0x7fffffff,
     roomCode: 'SOLO',
     maxTurns: 30,
     mapId: settings.mapId,
     settings,
-    players: [
-      {
-        id: HUMAN_PLAYER_ID,
-        name: pickText(humanDef.name, locale),
-        characterId: selectedCharacter,
-        skinId: equippedSkins[selectedCharacter] ?? 'default',
-        isAi: false,
-        connected: true,
-      },
-      ...aiOpponents.map((charId, idx) => {
-        const def = getCharacterDef(charId);
-        return {
-          id: `ai-${idx + 2}`,
-          name: pickText(def.name, locale),
-          characterId: charId,
-          skinId: equippedSkins[charId] ?? 'default',
-          isAi: true,
-          connected: true,
-        };
-      }),
-    ],
+    players: assignUniqueParticipantNames(rawPlayers, locale),
   });
 }
 
@@ -219,7 +228,7 @@ function buildOnlineMatch(
     maxTurns: 30,
     mapId: settings.mapId,
     settings,
-    players,
+    players: assignUniqueParticipantNames(players, locale),
   });
 }
 
@@ -262,6 +271,16 @@ export const App: React.FC = () => {
   const [isPaused, setIsPaused] = useState(false);
   const [pausedByName, setPausedByName] = useState<string>('');
   const [chatMessages, setChatMessages] = useState<ChatEntry[]>([]);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [mockOnlineChat, setMockOnlineChat] = useState(false);
+  const [showNicknameSetup, setShowNicknameSetup] = useState(
+    () => !loadLocalSave().playerName?.trim(),
+  );
+  const [emoteState, setEmoteState] = useState<ActiveEmoteState | null>(null);
+  const emoteTimerRef = useRef<number | null>(null);
+  const mobileChatOpenRef = useRef(mobileChatOpen);
+  mobileChatOpenRef.current = mobileChatOpen;
   const [remoteProfiles, setRemoteProfiles] = useState<Record<string, ProfileSharePayload>>({});
   const [turnTimeLeft, setTurnTimeLeft] = useState<number>(30);
   const [mpConnState, setMpConnState] =
@@ -422,8 +441,8 @@ export const App: React.FC = () => {
     setActiveBannerCutIn(cutIn);
   }, [gameState?.lastCutIn, gameState?.phase, gameState?.pendingDuel?.attackerId, myPlayerId]);
 
-  // 2. Bulletproof auto-dismiss timer (decoupled from phase changes so it can NEVER be cancelled early!)
-  const bannerDurationMs = speed === 2 ? 1250 : 2000;
+  // 2. Bulletproof auto-dismiss timer — 1.0s (1000ms) event banner!
+  const bannerDurationMs = speed === 2 ? 750 : 1000;
   useEffect(() => {
     if (!activeBannerCutIn) return undefined;
     const activeSeq = activeBannerCutIn.seq;
@@ -558,6 +577,7 @@ export const App: React.FC = () => {
       save.matchSettings,
       save.equippedSkins,
       save.locale,
+      save.playerName,
     );
     setGameState(fresh);
     setScreen('game');
@@ -566,6 +586,7 @@ export const App: React.FC = () => {
     save.equippedSkins,
     save.locale,
     save.matchSettings,
+    save.playerName,
     save.selectedCharacter,
     stopQuickMatchTimer,
   ]);
@@ -924,6 +945,9 @@ export const App: React.FC = () => {
       },
       onChatMessage: (payload) => {
         partyAudio.playSfx('chat');
+        if (!mobileChatOpenRef.current) {
+          setUnreadChatCount((n) => Math.min(99, n + 1));
+        }
         setChatMessages((prev) => [
           ...prev.slice(-39),
           {
@@ -1517,6 +1541,21 @@ export const App: React.FC = () => {
     let hideTimer: number | null = null;
     const showTimer = window.setTimeout(() => {
       partyAudio.playSfx(isHighRoll ? 'levelup' : 'event');
+      if (roller && roller.id === myPlayerIdRef.current) {
+        const cue: PartyVoiceCue = isHighRoll ? 'roll_high' : roll.total <= 2 ? 'roll_low' : 'turn_start';
+        const em: HeroEmote = isHighRoll ? 'happy' : roll.total <= 2 ? 'shock' : 'smug';
+        partyVoice.play(roller.characterId, cue);
+        const seq = Date.now();
+        setEmoteState({
+          emote: em,
+          bubble: partyVoice.getLine(roller.characterId, cue, locale),
+          seq,
+        });
+        if (emoteTimerRef.current !== null) window.clearTimeout(emoteTimerRef.current);
+        emoteTimerRef.current = window.setTimeout(() => {
+          setEmoteState((prev) => (prev?.seq === seq ? null : prev));
+        }, 2600);
+      }
       setDiceRevealOverlay({
         seq: roll.seq,
         dice: roll.dice,
@@ -1594,8 +1633,9 @@ export const App: React.FC = () => {
 
     if (isAiActor || isAiOnlyCombatResolved) {
       let delay = speed === 2 ? 250 : 520;
-      if (isAiOnlyCombatResolved) {
-        delay = speed === 2 ? 360 : 780;
+      if (isAiOnlyCombatResolved || (gameState.phase === 'combat' && gameState.activeCombat?.step === 'resolved')) {
+        // Resolved combat result holds exactly 1.0s with the visible bottom progress bar
+        delay = speed === 2 ? 600 : 1000;
       } else if (gameState.phase === 'combat') {
         delay = speed === 2 ? 300 : 600;
       } else if (gameState.phase === 'roulette') {
@@ -1900,6 +1940,72 @@ export const App: React.FC = () => {
         cameraApiRef.current?.previewExpression?.(seatIndex, expr);
       },
       getPerfMetrics: () => cameraApiRef.current?.getPerfMetrics?.() ?? null,
+      setMockOnlineChat: (enabled: boolean) => {
+        setMockOnlineChat(enabled);
+        if (enabled && chatMessages.length === 0) {
+          setChatMessages([
+            {
+              id: 'demo-chat-1',
+              senderName: '龍娘',
+              senderCharId: 'chatgpt',
+              text: '今晚的星幣大戰開始囉！大家加油～',
+              ts: Date.now() - 8000,
+            },
+            {
+              id: 'demo-chat-2',
+              senderName: '小克',
+              senderCharId: 'claude',
+              text: '請多指教，這局我不會手下留情喔！',
+              ts: Date.now() - 3000,
+            },
+          ]);
+          setUnreadChatCount(2);
+        }
+      },
+      triggerEmote: (emote: HeroEmote) => {
+        const curr = stateRef.current;
+        const me = curr?.players.find((p) => p.id === myPlayerIdRef.current) ?? curr?.players[0];
+        if (!me) return;
+        const seq = Date.now();
+        setEmoteState({
+          emote,
+          bubble: partyVoice.getLine(me.characterId, emote === 'shock' ? 'hit_trap' : emote === 'angry' ? 'duel_start' : 'roll_high', localeRef.current),
+          seq,
+        });
+      },
+      triggerTestCombat: () => {
+        setGameState((prev) => {
+          if (!prev) return prev;
+          const clone: GameState = JSON.parse(JSON.stringify(prev));
+          const human = clone.players.find((p) => p.id === myPlayerIdRef.current) ?? clone.players[0];
+          const rival = clone.players.find((p) => p.id !== human.id) ?? clone.players[1];
+          clone.activePlayerIndex = clone.players.findIndex((p) => p.id === human.id);
+          clone.phase = 'combat';
+          clone.activeCombat = {
+            id: `debug-combat-${Date.now()}`,
+            tileId: human.tileId,
+            attackerId: human.id,
+            attackerIsMob: false,
+            defenderId: rival.id,
+            defenderIsMob: false,
+            step: 'resolved',
+            defenderAction: 'defend',
+            attackRoll: { baseDice: 6, statBonus: 1, cardBonus: 2, skillBonus: 0, total: 9, naturalSix: true },
+            defenseRoll: { baseDice: 3, statBonus: 1, cardBonus: 0, skillBonus: 0, total: 4, naturalSix: false },
+            damageToDefender: 5,
+            damageToAttacker: 0,
+            coinsTransferred: 6,
+            cardsRewarded: 1,
+            escaped: false,
+            summary: {
+              'zh-TW': `${human.name} 命中重擊！對 ${rival.name} 造成 5 點傷害！`,
+              en: `${human.name} landed a critical strike for 5 damage!`,
+              ja: `${human.name} の会心の一撃！${rival.name} に5ダメージ！`,
+            },
+          };
+          return clone;
+        });
+      },
     };
     return () => {
       delete window.__PANTHEON_PARTY_DEBUG__;
@@ -1963,8 +2069,57 @@ export const App: React.FC = () => {
     wins: save.career.wins,
     totalCoinsEarned: save.career.totalCoinsEarned,
     totalDuelsWon: save.career.totalDuelsWon,
+    favoriteCharacterId: getFavoriteCharacter(save),
+    starCoins: save.starCoins,
     recentMatches: save.matchHistory,
   });
+
+  const triggerHumanEmote = useCallback(
+    (emote: HeroEmote, cue?: PartyVoiceCue, customBubble?: string) => {
+      const curr = stateRef.current;
+      const me = curr?.players.find((p) => p.id === myPlayerIdRef.current);
+      const charId = me?.characterId ?? selectedCharRef.current;
+      if (cue) {
+        partyVoice.play(charId, cue);
+      }
+      const bubble =
+        customBubble ?? (cue ? partyVoice.getLine(charId, cue, localeRef.current) : undefined);
+      const seq = Date.now();
+      setEmoteState({ emote, bubble, seq });
+      if (emoteTimerRef.current !== null) window.clearTimeout(emoteTimerRef.current);
+      emoteTimerRef.current = window.setTimeout(() => {
+        setEmoteState((prev) => (prev?.seq === seq ? null : prev));
+      }, 2600);
+    },
+    [],
+  );
+
+  // Reactive Emote + Voice triggers for combat, victory, and HP damage
+  const prevHumanHpRef = useRef<number | null>(null);
+  const prevPhaseRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (screen !== 'game' || !gameState) {
+      prevHumanHpRef.current = null;
+      prevPhaseRef.current = null;
+      return;
+    }
+    const me = gameState.players.find((p) => p.id === myPlayerId);
+    if (!me) return;
+
+    if (prevHumanHpRef.current !== null && me.hp < prevHumanHpRef.current) {
+      triggerHumanEmote(me.isKo ? 'ko' : 'shock', 'hit_trap');
+    }
+    prevHumanHpRef.current = me.hp;
+
+    if (prevPhaseRef.current !== gameState.phase) {
+      if (gameState.phase === 'combat') {
+        triggerHumanEmote('angry', 'duel_start');
+      } else if (gameState.phase === 'game_over' && gameState.winnerId === myPlayerId) {
+        triggerHumanEmote('happy', 'victory');
+      }
+      prevPhaseRef.current = gameState.phase;
+    }
+  }, [screen, gameState, myPlayerId, triggerHumanEmote]);
 
   const handleInspectPlayer = (p: PlayerState) => {
     partyAudio.playSfx('click');
@@ -2116,7 +2271,19 @@ export const App: React.FC = () => {
             locale={locale}
             profile={buildSelfProfile()}
             isSelf
+            onUpdateNickname={handleChangePlayerName}
+            onOpenCloudSave={() => setShowCloudSave(true)}
             onClose={() => setShowHistory(false)}
+          />
+        )}
+        {showNicknameSetup && (
+          <NicknameModal
+            locale={locale}
+            initialName={save.playerName}
+            onConfirm={(nextNick) => {
+              handleChangePlayerName(nextNick);
+              setShowNicknameSetup(false);
+            }}
           />
         )}
         {showMultiplayer && (
@@ -2198,10 +2365,11 @@ export const App: React.FC = () => {
     ? pickText(gameState.statusBanner, locale)
     : fmt(t.aiThinking, {
         name:
-          isOnline && !activePlayer.isAi && activePlayer.name
-            ? activePlayer.name
-            : pickText(getCharacterDef(activePlayer.characterId).name, locale),
+          activePlayer.name?.trim() ||
+          pickText(getCharacterDef(activePlayer.characterId).name, locale),
       });
+
+  const showChatUi = isOnline || mockOnlineChat;
 
   const isHumanDuelPrompt =
     gameState.phase === 'prompt_duel' &&
@@ -2306,8 +2474,30 @@ export const App: React.FC = () => {
           )}
         </div>
 
-        {/* Top-Right: Compact Floating Pop Utility Pills */}
+        {/* Top-Right: Mobile Chat Badge (left of timer!) + Timer + Compact Floating Pop Utility Pills */}
         <div className="pop-top-right">
+          {showChatUi && (
+            <button
+              type="button"
+              className="pop-util-pill mobile-chat-trigger-btn"
+              onClick={() => {
+                partyAudio.playSfx('click');
+                setMobileChatOpen(true);
+                setUnreadChatCount(0);
+              }}
+              title={t.chatTitle}
+              aria-label={t.chatTitle}
+              data-testid="mobile-chat-btn"
+            >
+              <span>💬</span>
+              {unreadChatCount > 0 && (
+                <span className="mobile-chat-badge" data-testid="mobile-chat-badge">
+                  {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {isHumanDecisionActive && (
             <div
               className={`pop-turn-timer ${turnTimeLeft <= 5 ? 'urgent' : turnTimeLeft <= 10 ? 'warn' : ''}`}
@@ -2465,7 +2655,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* LEFT VERTICAL 4-PLAYER STACK + BOTTOM-LEFT PROTAGONIST BUST */}
+      {/* LEFT VERTICAL 4-PLAYER STACK + BOTTOM-LEFT PROTAGONIST EMOTE BUST */}
       <PlayerHud
         players={gameState.players}
         activePlayerIndex={gameState.activePlayerIndex}
@@ -2473,15 +2663,50 @@ export const App: React.FC = () => {
         isOnline={isOnline}
         locale={locale}
         v2ArtRevision={v2ArtRevision}
+        emoteState={emoteState}
+        onTriggerQuickEmote={(em) => {
+          const cueMap: Record<HeroEmote, PartyVoiceCue> = {
+            idle: 'lobby_greet',
+            happy: 'roll_high',
+            smug: 'play_card',
+            shock: 'hit_trap',
+            angry: 'duel_start',
+            ko: 'roll_low',
+          };
+          triggerHumanEmote(em, cueMap[em]);
+          if (showChatUi) {
+            const emIcon: Record<HeroEmote, string> = {
+              idle: '✨',
+              happy: '😄',
+              smug: '😏',
+              shock: '😱',
+              angry: '💢',
+              ko: '😵',
+            };
+            handleSendChat(`${emIcon[em]} ${partyVoice.getLine(humanPlayer.characterId, cueMap[em], locale)}`);
+          }
+        }}
         onInspectPlayer={handleInspectPlayer}
       />
 
-      {/* RIGHT-SIDE SEMI-TRANSPARENT MULTIPLAYER CHAT BOX */}
-      {isOnline && (
+      {/* PC TOP-RIGHT LIVE MULTIPLAYER CHAT BOX */}
+      {showChatUi && (
         <ChatBox
           locale={locale}
           messages={chatMessages}
           onSend={handleSendChat}
+          mode="desktop"
+        />
+      )}
+
+      {/* MOBILE FULL-SCREEN EXPANDED CHAT MODAL */}
+      {showChatUi && mobileChatOpen && (
+        <ChatBox
+          locale={locale}
+          messages={chatMessages}
+          onSend={handleSendChat}
+          mode="mobile-modal"
+          onCloseModal={() => setMobileChatOpen(false)}
         />
       )}
 
@@ -2516,7 +2741,14 @@ export const App: React.FC = () => {
         v2ArtRevision={v2ArtRevision}
         picker={picker}
         onSetPicker={setPicker}
-        onDispatch={(act) => dispatchGameAction(act, myPlayerId)}
+        onDispatch={(act) => {
+          if (act.type === 'play_card') {
+            triggerHumanEmote('smug', 'play_card');
+          } else if (act.type === 'use_skill') {
+            triggerHumanEmote('angry', 'skill_cast');
+          }
+          dispatchGameAction(act, myPlayerId);
+        }}
       />
 
       {/* BOTTOM-RIGHT HOT-PINK SKILL + PLAY CARD 0/1 + GIANT CIRCULAR MOVE BUTTON */}
@@ -2738,6 +2970,11 @@ export const App: React.FC = () => {
           locale={locale}
           profile={inspectedProfile}
           isSelf={inspectedProfile.name === buildSelfProfile().name && !inspectedProfile.isAi}
+          onUpdateNickname={
+            inspectedProfile.name === buildSelfProfile().name && !inspectedProfile.isAi
+              ? handleChangePlayerName
+              : undefined
+          }
           onClose={() => setInspectedProfile(null)}
         />
       )}
