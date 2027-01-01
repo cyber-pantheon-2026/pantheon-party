@@ -10,11 +10,13 @@ interface MobileSettingsModalProps {
   quality: GraphicsQuality;
   muted: boolean;
   fxMuted: boolean;
+  voiceMuted: boolean;
   onToggleSpeed: () => void;
   onCycleQuality: () => void;
   onRecenter: () => void;
   onToggleBgm: () => void;
   onToggleFx: () => void;
+  onToggleVoice: () => void;
   onOpenRules: () => void;
   onRequestLobby: () => void;
   onClose: () => void;
@@ -26,11 +28,13 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
   quality,
   muted,
   fxMuted,
+  voiceMuted,
   onToggleSpeed,
   onCycleQuality,
   onRecenter,
   onToggleBgm,
   onToggleFx,
+  onToggleVoice,
   onOpenRules,
   onRequestLobby,
   onClose,
@@ -93,6 +97,25 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
             data-testid="mobile-fx-toggle"
           >
             {fxMuted ? `🔕 ${t.fxOff}` : `🔊 ${t.fxOn}`}
+          </button>
+
+          <button
+            type="button"
+            className="pp-btn pp-btn-glass"
+            onClick={() => {
+              onToggleVoice();
+            }}
+            data-testid="mobile-voice-toggle"
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+              <line x1="12" y1="18" x2="12" y2="21" />
+              <line x1="8.5" y1="21" x2="15.5" y2="21" />
+              {voiceMuted && <line x1="3" y1="3" x2="21" y2="21" stroke="#fb7185" strokeWidth="2.4" />}
+            </svg>
+            <span>{voiceMuted ? t.voiceOff : t.voiceOn}</span>
           </button>
 
           <button

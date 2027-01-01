@@ -43,6 +43,7 @@ export interface PartySaveData {
   locale: Locale;
   muted: boolean;
   fxMuted: boolean;
+  voiceMuted: boolean;
   speed: 1 | 2;
   selectedCharacter: CharacterId;
   aiOpponents: [CharacterId, CharacterId, CharacterId];
@@ -77,6 +78,7 @@ export function createDefaultSave(): PartySaveData {
     locale: detectDefaultLocale(),
     muted: false,
     fxMuted: false,
+    voiceMuted: false,
     speed: 1,
     selectedCharacter: 'gemini',
     aiOpponents: ['chatgpt', 'claude', 'grok'],
@@ -113,6 +115,7 @@ function sanitizeSave(raw: unknown): PartySaveData {
   const speed = obj.speed === 2 ? 2 : 1;
   const muted = Boolean(obj.muted);
   const fxMuted = Boolean(obj.fxMuted);
+  const voiceMuted = Boolean(obj.voiceMuted);
   const updatedAt =
     typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt)
       ? obj.updatedAt
@@ -252,6 +255,7 @@ function sanitizeSave(raw: unknown): PartySaveData {
     locale,
     muted,
     fxMuted,
+    voiceMuted,
     speed,
     selectedCharacter,
     aiOpponents,

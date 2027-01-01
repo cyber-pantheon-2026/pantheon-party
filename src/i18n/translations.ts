@@ -262,6 +262,9 @@ export interface UiStrings {
   fxOff: string;
   bgmLabel: string;
   fxLabel: string;
+  voiceOn: string;
+  voiceOff: string;
+  voiceLabel: string;
   settingsTitle: string;
   closeBtn: string;
   confirmExitTitle: string;
@@ -554,6 +557,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     fxOff: '靜音 FX',
     bgmLabel: '背景音樂',
     fxLabel: '戰鬥與介面音效',
+    voiceOn: '角色語音 開',
+    voiceOff: '角色語音 關',
+    voiceLabel: '角色語音',
     settingsTitle: '遊戲設定',
     closeBtn: '關閉',
     confirmExitTitle: '確定返回大廳？',
@@ -858,6 +864,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     fxOff: 'Mute FX',
     bgmLabel: 'Background Music',
     fxLabel: 'Sound Effects (FX)',
+    voiceOn: 'Voice On',
+    voiceOff: 'Voice Off',
+    voiceLabel: 'Character Voice',
     settingsTitle: 'Game Settings',
     closeBtn: 'Close',
     confirmExitTitle: 'Return to Lobby?',
@@ -1162,6 +1171,9 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     fxOff: '効果音OFF',
     bgmLabel: 'BGM',
     fxLabel: '効果音 (FX)',
+    voiceOn: 'ボイス ON',
+    voiceOff: 'ボイス OFF',
+    voiceLabel: 'キャラボイス',
     settingsTitle: 'ゲーム設定',
     closeBtn: '閉じる',
     confirmExitTitle: 'ロビーに戻りますか？',

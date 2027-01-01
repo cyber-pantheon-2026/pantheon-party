@@ -15,14 +15,21 @@ export type PartyVoiceCue =
   | 'hit_trap'
   | 'victory';
 
+interface VoiceVariantEntry {
+  url: string;
+  text: LocalizedText;
+}
+
 interface VoiceManifest {
   engine?: string;
+  variationsPerCue?: number;
   characters?: Partial<
     Record<
       CharacterId,
       {
         speakerName?: string;
-        clips?: Partial<Record<PartyVoiceCue, string>>;
+        clips?: Partial<Record<PartyVoiceCue, string | string[]>>;
+        variants?: Partial<Record<PartyVoiceCue, VoiceVariantEntry[]>>;
       }
     >
   >;
@@ -321,6 +328,20 @@ class PartyVoicePlayer {
   private loadingPromise: Promise<VoiceManifest | null> | null = null;
   private currentAudio: HTMLAudioElement | null = null;
   private lastPlayedAt = 0;
+  private muted = false;
+  private lastVariantByKey = new Map<string, number>();
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    partyAudio.setVoiceMuted(muted);
+    if (muted) {
+      this.stop();
+    }
+  }
+
+  isMuted(): boolean {
+    return this.muted || partyAudio.isVoiceMuted();
+  }
 
   async preloadManifest(): Promise<VoiceManifest | null> {
     if (this.manifest) return this.manifest;
@@ -341,7 +362,60 @@ class PartyVoicePlayer {
     return this.loadingPromise;
   }
 
-  getLine(charId: CharacterId, cue: PartyVoiceCue, locale: Locale): string {
+  private getVariantEntries(charId: CharacterId, cue: PartyVoiceCue): VoiceVariantEntry[] | null {
+    const entries = this.manifest?.characters?.[charId]?.variants?.[cue];
+    return Array.isArray(entries) && entries.length > 0 ? entries : null;
+  }
+
+  private getVariantCount(charId: CharacterId, cue: PartyVoiceCue): number {
+    const entries = this.getVariantEntries(charId, cue);
+    if (entries) return entries.length;
+    const clip = this.manifest?.characters?.[charId]?.clips?.[cue];
+    if (Array.isArray(clip) && clip.length > 0) return clip.length;
+    return this.manifest?.variationsPerCue ?? 3;
+  }
+
+  /** Pick a random variation index [0..count-1] with strict no-immediate-repeat memory */
+  pickNextVariant(charId: CharacterId, cue: PartyVoiceCue): number {
+    const count = Math.max(1, this.getVariantCount(charId, cue));
+    const key = `${charId}:${cue}`;
+    const prev = this.lastVariantByKey.get(key);
+    let next = 0;
+    if (count > 1) {
+      const candidates: number[] = [];
+      for (let i = 0; i < count; i++) {
+        if (i !== prev) candidates.push(i);
+      }
+      next = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+    }
+    this.lastVariantByKey.set(key, next);
+    return next;
+  }
+
+  private resolveClipUrl(charId: CharacterId, cue: PartyVoiceCue, variantIndex: number): string {
+    const entries = this.getVariantEntries(charId, cue);
+    if (entries && entries[variantIndex]?.url) {
+      return entries[variantIndex].url;
+    }
+    const clip = this.manifest?.characters?.[charId]?.clips?.[cue];
+    if (Array.isArray(clip) && clip[variantIndex]) {
+      return clip[variantIndex];
+    }
+    if (typeof clip === 'string' && variantIndex === 0) {
+      return clip;
+    }
+    return variantIndex === 0
+      ? `./assets_v2/voices/${charId}/${cue}.mp3`
+      : `./assets_v2/voices/${charId}/${cue}_${variantIndex + 1}.mp3`;
+  }
+
+  getLine(charId: CharacterId, cue: PartyVoiceCue, locale: Locale, variantIndex?: number): string {
+    const key = `${charId}:${cue}`;
+    const idx = variantIndex ?? this.lastVariantByKey.get(key) ?? 0;
+    const entries = this.getVariantEntries(charId, cue);
+    if (entries && entries[idx]?.text) {
+      return pickText(entries[idx].text, locale);
+    }
     return pickText(PARTY_VOICE_LINES[charId][cue], locale);
   }
 
@@ -357,17 +431,24 @@ class PartyVoicePlayer {
     }
   }
 
-  play(charId: CharacterId, cue: PartyVoiceCue, opts?: { force?: boolean }): void {
-    if (typeof window === 'undefined') return;
-    if (partyAudio.isFxMuted()) return;
+  play(charId: CharacterId, cue: PartyVoiceCue, opts?: { force?: boolean }): number {
+    const key = `${charId}:${cue}`;
+    if (typeof window === 'undefined') return 0;
 
+    // Always rotate to a non-repeating variation so subtitles stay fresh even if muted!
     const now = Date.now();
-    if (!opts?.force && now - this.lastPlayedAt < 650) return;
-    this.lastPlayedAt = now;
+    if (!opts?.force && !this.isMuted() && now - this.lastPlayedAt < 650) {
+      return this.lastVariantByKey.get(key) ?? 0;
+    }
 
-    const url =
-      this.manifest?.characters?.[charId]?.clips?.[cue] ??
-      `./assets_v2/voices/${charId}/${cue}.mp3`;
+    const variantIndex = this.pickNextVariant(charId, cue);
+
+    if (this.isMuted()) {
+      return variantIndex;
+    }
+
+    this.lastPlayedAt = now;
+    const url = this.resolveClipUrl(charId, cue, variantIndex);
 
     this.stop();
     const audio = new Audio(url);
@@ -376,6 +457,7 @@ class PartyVoicePlayer {
     void audio.play().catch(() => {
       // Ignore autoplay blocks or missing files gracefully
     });
+    return variantIndex;
   }
 }
 

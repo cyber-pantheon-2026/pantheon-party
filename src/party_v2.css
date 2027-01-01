@@ -318,6 +318,12 @@
   border: 1.5px solid #1e1240;
 }
 
+.topbar-voice-icon-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* PC 3-column grid */
 .lobby-split-main {
   flex: 1 1 auto;
@@ -330,6 +336,7 @@
 
 .lobby-side-panel {
   position: relative;
+  z-index: 5;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -459,9 +466,10 @@
   color: #fff;
 }
 
-/* CENTER: Full-body unclipped animated hero (object-fit: contain guarantees 0 wing/sleeve/shoe clipping) */
+/* CENTER: Full-body unclipped double-buffered animated hero (1:1 tall stature parity for wide-wing ChatGPT!) */
 .lobby-center-hero {
   position: relative;
+  z-index: 2;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -489,17 +497,51 @@
   background: transparent;
   cursor: pointer;
   outline: none;
+  overflow: visible;
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Stacked double-buffered layers: height 100%, width auto, max-width none so 1024x720 ChatGPT matches 540x960 heroes 1:1! */
 .lobby-hero-video {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
   display: block;
-  width: 100%;
   height: 100%;
+  width: auto;
+  max-width: none;
   object-fit: contain;
   object-position: center bottom;
   user-select: none;
   pointer-events: none;
+  will-change: opacity;
+}
+
+/* Atomic 0ms compositor swap: ZERO blank frames AND ZERO double-ghosting! */
+.lobby-hero-layer-idle {
+  z-index: 1;
+  transition: none;
+}
+
+.lobby-hero-layer-react {
+  z-index: 2;
+  transition: none;
+}
+
+.lobby-hero-video.is-visible {
+  opacity: 1;
+}
+
+.lobby-hero-video.is-hidden {
+  opacity: 0;
+}
+
+/* Keep wide ChatGPT wings visible inside mobile viewport without horizontal scroll */
+@media (max-width: 900px) {
+  .lobby-center-hero {
+    overflow: hidden;
+  }
 }
 
 .lobby-hero-video-btn:focus-visible .lobby-hero-video {
@@ -591,23 +633,23 @@
   }
 
   .astral-wallet {
-    padding: 4px 9px !important;
-    font-size: 12px !important;
+    padding: 4px 8px !important;
+    font-size: 11.5px !important;
   }
 
   .astral-icon-bar {
-    gap: 9px;
+    gap: 7px;
   }
 
   .astral-icon-btn {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
   }
 
   .astral-icon-btn svg {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
   }
 
   .astral-icon-badge {

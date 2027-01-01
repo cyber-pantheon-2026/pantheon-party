@@ -378,6 +378,7 @@ export const App: React.FC = () => {
   const speed: 1 | 2 = save.speed;
   const muted: boolean = save.muted;
   const fxMuted: boolean = save.fxMuted;
+  const voiceMuted: boolean = save.voiceMuted;
   const t = UI_STRINGS[locale];
 
   const showTransientNotice = useCallback((msg: string) => {
@@ -404,7 +405,11 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Sync mute state to audio engine
+  // Sync mute state to audio engine & preload voice manifest on boot
+  useEffect(() => {
+    void partyVoice.preloadManifest();
+  }, []);
+
   useEffect(() => {
     partyAudio.setMuted(muted);
   }, [muted]);
@@ -412,6 +417,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     partyAudio.setFxMuted(fxMuted);
   }, [fxMuted]);
+
+  useEffect(() => {
+    partyAudio.setVoiceMuted(voiceMuted);
+    partyVoice.setMuted(voiceMuted);
+  }, [voiceMuted]);
 
   // Manage BGM track cleanly: lobby -> board -> boss during combat or Boss presence!
   const hasBossAlive = Boolean(gameState?.mobs.some((m) => m.isBoss));
@@ -532,6 +542,17 @@ export const App: React.FC = () => {
         partyAudio.playSfx('click');
       }
       return { ...prev, fxMuted: nextMuted };
+    });
+  };
+
+  const handleToggleVoiceMute = () => {
+    partyAudio.unlock();
+    partyAudio.playSfx('click');
+    updateSave((prev) => {
+      const nextMuted = !prev.voiceMuted;
+      partyAudio.setVoiceMuted(nextMuted);
+      partyVoice.setMuted(nextMuted);
+      return { ...prev, voiceMuted: nextMuted };
     });
   };
 
@@ -1544,11 +1565,11 @@ export const App: React.FC = () => {
       if (roller && roller.id === myPlayerIdRef.current) {
         const cue: PartyVoiceCue = isHighRoll ? 'roll_high' : roll.total <= 2 ? 'roll_low' : 'turn_start';
         const em: HeroEmote = isHighRoll ? 'happy' : roll.total <= 2 ? 'shock' : 'smug';
-        partyVoice.play(roller.characterId, cue);
+        const variant = partyVoice.play(roller.characterId, cue);
         const seq = Date.now();
         setEmoteState({
           emote: em,
-          bubble: partyVoice.getLine(roller.characterId, cue, locale),
+          bubble: partyVoice.getLine(roller.characterId, cue, locale, variant),
           seq,
         });
         if (emoteTimerRef.current !== null) window.clearTimeout(emoteTimerRef.current);
@@ -2079,11 +2100,9 @@ export const App: React.FC = () => {
       const curr = stateRef.current;
       const me = curr?.players.find((p) => p.id === myPlayerIdRef.current);
       const charId = me?.characterId ?? selectedCharRef.current;
-      if (cue) {
-        partyVoice.play(charId, cue);
-      }
+      const variant = cue ? partyVoice.play(charId, cue) : undefined;
       const bubble =
-        customBubble ?? (cue ? partyVoice.getLine(charId, cue, localeRef.current) : undefined);
+        customBubble ?? (cue ? partyVoice.getLine(charId, cue, localeRef.current, variant) : undefined);
       const seq = Date.now();
       setEmoteState({ emote, bubble, seq });
       if (emoteTimerRef.current !== null) window.clearTimeout(emoteTimerRef.current);
@@ -2195,6 +2214,7 @@ export const App: React.FC = () => {
           save={save}
           muted={muted}
           fxMuted={fxMuted}
+          voiceMuted={voiceMuted}
           v2ArtRevision={v2ArtRevision}
           onChangeLocale={handleChangeLocale}
           onSelectCharacter={handleSelectCharacter}
@@ -2232,6 +2252,7 @@ export const App: React.FC = () => {
           }}
           onToggleMute={handleToggleMute}
           onToggleFxMute={handleToggleFxMute}
+          onToggleVoiceMute={handleToggleVoiceMute}
         />
         {showAiOpponents && (
           <AiOpponentsModal
@@ -2593,6 +2614,23 @@ export const App: React.FC = () => {
 
           <button
             type="button"
+            className={`pop-util-pill desktop-only-pill topbar-voice-icon-pill ${voiceMuted ? 'muted-fx' : ''}`}
+            onClick={handleToggleVoiceMute}
+            title={voiceMuted ? t.voiceOff : t.voiceOn}
+            aria-label={voiceMuted ? t.voiceOff : t.voiceOn}
+            data-testid="topbar-voice-mute-btn"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+              <line x1="12" y1="18" x2="12" y2="21" />
+              <line x1="8.5" y1="21" x2="15.5" y2="21" />
+              {voiceMuted && <line x1="3" y1="3" x2="21" y2="21" stroke="#fb7185" strokeWidth="2.4" />}
+            </svg>
+          </button>
+
+          <button
+            type="button"
             className="pop-util-pill desktop-only-pill"
             onClick={() => {
               partyAudio.playSfx('click');
@@ -2949,6 +2987,7 @@ export const App: React.FC = () => {
           quality={graphicsQuality}
           muted={muted}
           fxMuted={fxMuted}
+          voiceMuted={voiceMuted}
           onToggleSpeed={() => handleSetSpeed(speed === 1 ? 2 : 1)}
           onCycleQuality={() =>
             setGraphicsQuality((q) =>
@@ -2958,6 +2997,7 @@ export const App: React.FC = () => {
           onRecenter={handleRecenterCamera}
           onToggleBgm={handleToggleMute}
           onToggleFx={handleToggleFxMute}
+          onToggleVoice={handleToggleVoiceMute}
           onOpenRules={() => setShowRules(true)}
           onRequestLobby={() => setShowConfirmExit(true)}
           onClose={() => setShowMobileSettings(false)}

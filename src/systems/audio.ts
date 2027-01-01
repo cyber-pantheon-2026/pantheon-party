@@ -41,6 +41,7 @@ class PartyAudioEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
   private fxMuted = false;
+  private voiceMuted = false;
   private currentTrack: BgmTrack | null = null;
   private htmlAudio: HTMLAudioElement | null = null;
   private bgmAvailability: Partial<Record<BgmTrack, boolean>> = {};
@@ -89,6 +90,14 @@ class PartyAudioEngine {
 
   isFxMuted(): boolean {
     return this.fxMuted;
+  }
+
+  setVoiceMuted(muted: boolean): void {
+    this.voiceMuted = muted;
+  }
+
+  isVoiceMuted(): boolean {
+    return this.voiceMuted;
   }
 
   private ensureContext(): AudioContext | null {

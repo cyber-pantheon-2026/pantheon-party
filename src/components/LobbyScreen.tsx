@@ -23,6 +23,7 @@ interface LobbyScreenProps {
   save: PartySaveData;
   muted: boolean;
   fxMuted: boolean;
+  voiceMuted: boolean;
   v2ArtRevision: number;
   onChangeLocale: (locale: Locale) => void;
   onSelectCharacter: (id: CharacterId) => void;
@@ -36,6 +37,7 @@ interface LobbyScreenProps {
   onOpenCloudSave: () => void;
   onToggleMute: () => void;
   onToggleFxMute: () => void;
+  onToggleVoiceMute: () => void;
 }
 
 const LOCALES: Locale[] = ['zh-TW', 'en', 'ja'];
@@ -97,6 +99,16 @@ const IconSfx = ({ muted }: { muted: boolean }) => (
   </svg>
 );
 
+const IconVoice = ({ muted }: { muted: boolean }) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+    <line x1="12" y1="18" x2="12" y2="21" />
+    <line x1="8.5" y1="21" x2="15.5" y2="21" />
+    {muted && <line x1="3" y1="3" x2="21" y2="21" stroke="#fb7185" strokeWidth="2.4" />}
+  </svg>
+);
+
 const IconGlobe = () => (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <circle cx="12" cy="12" r="9" />
@@ -111,6 +123,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   save,
   muted,
   fxMuted,
+  voiceMuted,
   v2ArtRevision,
   onChangeLocale,
   onSelectCharacter,
@@ -124,6 +137,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onOpenCloudSave,
   onToggleMute,
   onToggleFxMute,
+  onToggleVoiceMute,
 }) => {
   const t = UI_STRINGS[locale];
   const activeDef = getCharacterDef(selectedCharacter);
@@ -134,8 +148,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const mapLabel =
     save.matchSettings.mapId === 'quantum-lab' ? t.mapQuantum : t.mapStarlight;
 
-  const [videoMood, setVideoMood] = useState<LobbyVideoMood>('idle');
-  const [videoFailed, setVideoFailed] = useState(false);
+  const [displayedChar, setDisplayedChar] = useState<CharacterId>(selectedCharacter);
+  const [activeReaction, setActiveReaction] = useState<'none' | 'click_like' | 'click_dislike'>('none');
+  const [videoFailed, setVideoFailed] = useState<Partial<Record<CharacterId, boolean>>>({});
   const [speechBubble, setSpeechBubble] = useState<{
     seq: number;
     charId: CharacterId;
@@ -151,7 +166,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     deepseek: 0,
   });
   const bubbleTimerRef = useRef<number | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const idleVideoRefs = useRef<Partial<Record<CharacterId, HTMLVideoElement | null>>>({});
+  const readyIdleRef = useRef<Partial<Record<CharacterId, boolean>>>({});
+  const likeVideoRef = useRef<HTMLVideoElement | null>(null);
+  const dislikeVideoRef = useRef<HTMLVideoElement | null>(null);
+  const pendingReactionRef = useRef<'none' | 'click_like' | 'click_dislike'>('none');
+  const reactionSeqRef = useRef<number>(0);
+  const reactionFallbackTimerRef = useRef<number | null>(null);
   const prevCharRef = useRef<CharacterId>(selectedCharacter);
 
   // Preload voice manifest on mount
@@ -159,14 +180,68 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     void partyVoice.preloadManifest();
   }, []);
 
-  // Reset mood & play greeting voice when switching character
+  // Zero-flash character switch: hold outgoing displayedChar visible until incoming idle frame 0 is decoded!
   useEffect(() => {
-    setVideoMood('idle');
-    setVideoFailed(false);
+    reactionSeqRef.current += 1;
+    if (reactionFallbackTimerRef.current !== null) {
+      window.clearTimeout(reactionFallbackTimerRef.current);
+      reactionFallbackTimerRef.current = null;
+    }
+    setActiveReaction('none');
+    pendingReactionRef.current = 'none';
+
+    const incomingVid = idleVideoRefs.current[selectedCharacter];
+    if (incomingVid) {
+      incomingVid.playbackRate = 1.0;
+      void incomingVid.play().catch(() => {});
+    }
+
+    if (
+      readyIdleRef.current[selectedCharacter] ||
+      (incomingVid && incomingVid.readyState >= 2) ||
+      videoFailed[selectedCharacter]
+    ) {
+      setDisplayedChar(selectedCharacter);
+    } else if (incomingVid) {
+      // Wait for decoded frame before swapping so there is ZERO blank frame
+      const commitSwap = () => {
+        readyIdleRef.current[selectedCharacter] = true;
+        setDisplayedChar(selectedCharacter);
+      };
+      incomingVid.addEventListener('loadeddata', commitSwap, { once: true });
+      incomingVid.addEventListener('playing', commitSwap, { once: true });
+      const fallbackId = window.setTimeout(commitSwap, 450);
+      return () => {
+        incomingVid.removeEventListener('loadeddata', commitSwap);
+        incomingVid.removeEventListener('playing', commitSwap);
+        window.clearTimeout(fallbackId);
+      };
+    } else {
+      setDisplayedChar(selectedCharacter);
+    }
+    return undefined;
+  }, [selectedCharacter, videoFailed]);
+
+  // Pause non-displayed idle videos to save GPU/CPU while keeping their decoded frame 0 hot in memory
+  useEffect(() => {
+    for (const ch of CHARACTER_LIST) {
+      const v = idleVideoRefs.current[ch.id];
+      if (!v) continue;
+      if (ch.id === displayedChar || ch.id === selectedCharacter) {
+        v.playbackRate = 1.0;
+        if (v.paused) void v.play().catch(() => {});
+      } else if (!v.paused && v.readyState >= 2) {
+        v.pause();
+      }
+    }
+  }, [displayedChar, selectedCharacter]);
+
+  // Play greeting voice & toast when switching character
+  useEffect(() => {
     if (prevCharRef.current !== selectedCharacter) {
       prevCharRef.current = selectedCharacter;
-      partyVoice.play(selectedCharacter, 'lobby_greet', { force: true });
-      const text = partyVoice.getLine(selectedCharacter, 'lobby_greet', locale);
+      const variant = partyVoice.play(selectedCharacter, 'lobby_greet', { force: true });
+      const text = partyVoice.getLine(selectedCharacter, 'lobby_greet', locale, variant);
       const seq = Date.now();
       setSpeechBubble({ seq, charId: selectedCharacter, text, mood: 'idle' });
       if (bubbleTimerRef.current !== null) window.clearTimeout(bubbleTimerRef.current);
@@ -181,34 +256,82 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
       if (bubbleTimerRef.current !== null) {
         window.clearTimeout(bubbleTimerRef.current);
       }
+      if (reactionFallbackTimerRef.current !== null) {
+        window.clearTimeout(reactionFallbackTimerRef.current);
+      }
     };
   }, []);
 
-  // Pure native 1.0x playback when video src changes
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.playbackRate = 1.0;
-    v.currentTime = 0;
-    void v.play().catch(() => {});
-  }, [selectedCharacter, videoMood]);
+  const revealReactionWhenPainted = (
+    vid: HTMLVideoElement,
+    mood: 'click_like' | 'click_dislike',
+    seq: number,
+  ) => {
+    let settled = false;
+    const commit = () => {
+      if (settled) return;
+      settled = true;
+      if (reactionFallbackTimerRef.current !== null) {
+        window.clearTimeout(reactionFallbackTimerRef.current);
+        reactionFallbackTimerRef.current = null;
+      }
+      if (reactionSeqRef.current === seq && pendingReactionRef.current === mood) {
+        setActiveReaction(mood);
+      }
+    };
+    const rVfc = (
+      vid as HTMLVideoElement & {
+        requestVideoFrameCallback?: (cb: () => void) => number;
+      }
+    ).requestVideoFrameCallback;
+    if (vid.readyState >= 2 && typeof rVfc === 'function') {
+      rVfc.call(vid, commit);
+      reactionFallbackTimerRef.current = window.setTimeout(commit, 140);
+    } else if (vid.readyState >= 2) {
+      requestAnimationFrame(commit);
+    } else {
+      vid.addEventListener('playing', commit, { once: true });
+      vid.addEventListener('canplay', commit, { once: true });
+      reactionFallbackTimerRef.current = window.setTimeout(commit, 320);
+    }
+  };
 
   const handleTapHero = () => {
     partyAudio.unlock();
-    const nextCount = (tapCountRef.current[selectedCharacter] ?? 0) + 1;
-    tapCountRef.current[selectedCharacter] = nextCount;
+    const charId = displayedChar;
+    const nextCount = (tapCountRef.current[charId] ?? 0) + 1;
+    tapCountRef.current[charId] = nextCount;
 
     // 2/3 like, 1/3 playful dislike reaction
-    const nextMood: LobbyVideoMood =
+    const nextMood: 'click_like' | 'click_dislike' =
       nextCount % 3 === 0 ? 'click_dislike' : 'click_like';
     const cue = nextMood === 'click_dislike' ? 'lobby_dislike' : 'lobby_like';
 
-    setVideoMood(nextMood);
-    partyVoice.play(selectedCharacter, cue, { force: true });
+    // Keep idle video playing underneath; atomically swap layers once frame 0 of reaction is painted!
+    const targetVid = nextMood === 'click_dislike' ? dislikeVideoRef.current : likeVideoRef.current;
+    const otherVid = nextMood === 'click_dislike' ? likeVideoRef.current : dislikeVideoRef.current;
+    if (otherVid && !otherVid.paused) {
+      otherVid.pause();
+    }
+    if (targetVid) {
+      const nextSeq = reactionSeqRef.current + 1;
+      reactionSeqRef.current = nextSeq;
+      pendingReactionRef.current = nextMood;
+      targetVid.playbackRate = 1.0;
+      try {
+        targetVid.currentTime = 0;
+      } catch {
+        // Ignore seek error before metadata loads
+      }
+      void targetVid.play().catch(() => {});
+      revealReactionWhenPainted(targetVid, nextMood, nextSeq);
+    }
 
-    const text = partyVoice.getLine(selectedCharacter, cue, locale);
+    const variant = partyVoice.play(charId, cue, { force: true });
+
+    const text = partyVoice.getLine(charId, cue, locale, variant);
     const seq = Date.now();
-    setSpeechBubble({ seq, charId: selectedCharacter, text, mood: nextMood });
+    setSpeechBubble({ seq, charId, text, mood: nextMood });
 
     if (bubbleTimerRef.current !== null) {
       window.clearTimeout(bubbleTimerRef.current);
@@ -225,7 +348,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     onChangeLocale(LOCALES[(idx + 1) % LOCALES.length]);
   };
 
-  const activeVideoUrl = getLobbyVideoUrl(selectedCharacter, videoMood);
   const heroFilter =
     activeSkin.cssFilter && activeSkin.cssFilter !== 'none'
       ? `${activeSkin.cssFilter} drop-shadow(0 14px 32px ${activeSkin.auraColor}55)`
@@ -342,6 +464,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               data-testid="lobby-fx-mute-btn"
             >
               <IconSfx muted={fxMuted} />
+            </button>
+
+            <button
+              type="button"
+              className={`astral-icon-btn ${voiceMuted ? 'is-off' : 'is-on'}`}
+              onClick={onToggleVoiceMute}
+              title={voiceMuted ? t.voiceOff : t.voiceOn}
+              aria-label={t.voiceLabel}
+              data-testid="lobby-voice-mute-btn"
+            >
+              <IconVoice muted={voiceMuted} />
             </button>
           </nav>
         </header>
@@ -463,36 +596,96 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               className="lobby-hero-video-btn"
               onClick={handleTapHero}
               data-testid="lobby-hero-stage"
+              data-displayed-char={displayedChar}
+              data-reaction={activeReaction}
               aria-label={pickText(activeDef.name, locale)}
             >
-              {!videoFailed ? (
-                <video
-                  ref={videoRef}
-                  key={`${selectedCharacter}-${videoMood}`}
-                  className="lobby-hero-video"
-                  src={activeVideoUrl}
-                  autoPlay
-                  loop={videoMood === 'idle'}
-                  muted
-                  playsInline
-                  style={{ filter: heroFilter }}
-                  onEnded={() => {
-                    if (videoMood !== 'idle') {
-                      setVideoMood('idle');
+              {/* Double-Buffered Preloaded Idle Video Pool (ALL 5 heroes preloaded -> ZERO blank flash on switch!) */}
+              {CHARACTER_LIST.map((ch) => {
+                const isShown = ch.id === displayedChar;
+                const chSkin = getSkinDef(ch.id, getEquippedSkin(save, ch.id));
+                const chFilter =
+                  chSkin.cssFilter && chSkin.cssFilter !== 'none'
+                    ? `${chSkin.cssFilter} drop-shadow(0 14px 32px ${chSkin.auraColor}55)`
+                    : `drop-shadow(0 14px 32px ${chSkin.auraColor}55)`;
+                const hideIdleForReaction = isShown && activeReaction !== 'none';
+
+                return !videoFailed[ch.id] ? (
+                  <video
+                    key={`idle-${ch.id}`}
+                    ref={(el) => {
+                      idleVideoRefs.current[ch.id] = el;
+                    }}
+                    className={`lobby-hero-video lobby-hero-layer-idle char-vid-${ch.id} ${
+                      isShown && !hideIdleForReaction ? 'is-visible' : 'is-hidden'
+                    }`}
+                    src={getLobbyVideoUrl(ch.id, 'idle')}
+                    autoPlay={ch.id === selectedCharacter}
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    style={{ filter: chFilter }}
+                    onLoadedData={() => {
+                      readyIdleRef.current[ch.id] = true;
+                    }}
+                    onError={() =>
+                      setVideoFailed((prev) => ({ ...prev, [ch.id]: true }))
                     }
-                  }}
-                  onError={() => setVideoFailed(true)}
-                  data-testid="lobby-hero-video"
-                />
-              ) : (
-                <img
-                  className="lobby-hero-video"
-                  src={getHudPortraitUrl(selectedCharacter)}
-                  alt={pickText(activeDef.name, locale)}
-                  style={{ filter: heroFilter }}
-                  draggable={false}
-                  data-testid="lobby-hero-portrait"
-                />
+                    data-testid={isShown ? 'lobby-hero-video' : `lobby-idle-${ch.id}`}
+                  />
+                ) : isShown ? (
+                  <img
+                    key={`fallback-${ch.id}`}
+                    className="lobby-hero-video is-visible"
+                    src={getHudPortraitUrl(ch.id)}
+                    alt={pickText(activeDef.name, locale)}
+                    style={{ filter: chFilter }}
+                    draggable={false}
+                    data-testid="lobby-hero-portrait"
+                  />
+                ) : null;
+              })}
+
+              {/* Stacked Preloaded Click-Like Reaction Layer (painted directly over idle -> 0ms blank flash!) */}
+              {!videoFailed[displayedChar] && (
+                <>
+                  <video
+                    key={`like-${displayedChar}`}
+                    ref={likeVideoRef}
+                    className={`lobby-hero-video lobby-hero-layer-react char-vid-${displayedChar} ${
+                      activeReaction === 'click_like' ? 'is-visible' : 'is-hidden'
+                    }`}
+                    src={getLobbyVideoUrl(displayedChar, 'click_like')}
+                    muted
+                    playsInline
+                    preload="auto"
+                    style={{ filter: heroFilter }}
+                    onEnded={() => {
+                      pendingReactionRef.current = 'none';
+                      setActiveReaction('none');
+                    }}
+                    data-testid="lobby-hero-react-like"
+                  />
+
+                  <video
+                    key={`dislike-${displayedChar}`}
+                    ref={dislikeVideoRef}
+                    className={`lobby-hero-video lobby-hero-layer-react char-vid-${displayedChar} ${
+                      activeReaction === 'click_dislike' ? 'is-visible' : 'is-hidden'
+                    }`}
+                    src={getLobbyVideoUrl(displayedChar, 'click_dislike')}
+                    muted
+                    playsInline
+                    preload="auto"
+                    style={{ filter: heroFilter }}
+                    onEnded={() => {
+                      pendingReactionRef.current = 'none';
+                      setActiveReaction('none');
+                    }}
+                    data-testid="lobby-hero-react-dislike"
+                  />
+                </>
               )}
             </button>
 
