@@ -145,7 +145,7 @@ export function getHeroEmoteUrl(charId: CharacterId, emote: HeroEmote): string {
 
 export type LobbyVideoMood = 'idle' | 'click_like' | 'click_dislike';
 
-const LOBBY_VIDEO_CACHE_VER = 'party2';
+const LOBBY_VIDEO_CACHE_VER = 'party3';
 
 export function getLobbyVideoUrl(charId: CharacterId, mood: LobbyVideoMood): string {
   return `./assets_v2/lobby_videos/${charId}_${mood}.webm?v=${LOBBY_VIDEO_CACHE_VER}`;
