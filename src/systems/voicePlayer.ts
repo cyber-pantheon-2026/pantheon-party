@@ -348,7 +348,7 @@ class PartyVoicePlayer {
     if (this.loadingPromise) return this.loadingPromise;
     if (typeof window === 'undefined') return null;
 
-    this.loadingPromise = fetch('./assets_v2/voices/manifest.json')
+    this.loadingPromise = fetch('./assets_v2/voices/manifest.json?v=va2')
       .then(async (res) => {
         if (!res.ok) return null;
         const ct = res.headers.get('content-type') || '';
@@ -405,8 +405,8 @@ class PartyVoicePlayer {
       return clip;
     }
     return variantIndex === 0
-      ? `./assets_v2/voices/${charId}/${cue}.mp3`
-      : `./assets_v2/voices/${charId}/${cue}_${variantIndex + 1}.mp3`;
+      ? `./assets_v2/voices/${charId}/${cue}.mp3?v=va2`
+      : `./assets_v2/voices/${charId}/${cue}_${variantIndex + 1}.mp3?v=va2`;
   }
 
   getLine(charId: CharacterId, cue: PartyVoiceCue, locale: Locale, variantIndex?: number): string {

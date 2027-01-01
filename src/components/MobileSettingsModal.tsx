@@ -11,12 +11,14 @@ interface MobileSettingsModalProps {
   muted: boolean;
   fxMuted: boolean;
   voiceMuted: boolean;
+  canSaveSolo?: boolean;
   onToggleSpeed: () => void;
   onCycleQuality: () => void;
   onRecenter: () => void;
   onToggleBgm: () => void;
   onToggleFx: () => void;
   onToggleVoice: () => void;
+  onSaveSolo?: () => void;
   onOpenRules: () => void;
   onRequestLobby: () => void;
   onClose: () => void;
@@ -29,12 +31,14 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
   muted,
   fxMuted,
   voiceMuted,
+  canSaveSolo = false,
   onToggleSpeed,
   onCycleQuality,
   onRecenter,
   onToggleBgm,
   onToggleFx,
   onToggleVoice,
+  onSaveSolo,
   onOpenRules,
   onRequestLobby,
   onClose,
@@ -150,6 +154,20 @@ export const MobileSettingsModal: React.FC<MobileSettingsModalProps> = ({
           >
             🎯 {t.recenterBtn}
           </button>
+
+          {canSaveSolo && onSaveSolo && (
+            <button
+              type="button"
+              className="pp-btn pp-btn-glass"
+              onClick={() => {
+                onSaveSolo();
+                onClose();
+              }}
+              data-testid="mobile-save-solo-btn"
+            >
+              💾 {t.saveProgressBtn}
+            </button>
+          )}
 
           <button
             type="button"

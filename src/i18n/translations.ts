@@ -271,6 +271,16 @@ export interface UiStrings {
   mobileRulesBtn: string;
   mobileSoloBtn: string;
   mobileMultiBtn: string;
+  saveProgressBtn: string;
+  savedProgressToast: string;
+  resumeSoloBtn: string;
+  resumeSoloModalTitle: string;
+  resumeSoloModalDesc: string;
+  resumeSoloNewBtn: string;
+  savedBadgeShort: string;
+  confirmSaveExitTitle: string;
+  confirmSaveExitDesc: string;
+  confirmSaveExitYes: string;
   settingsTitle: string;
   closeBtn: string;
   confirmExitTitle: string;
@@ -572,6 +582,16 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     mobileRulesBtn: '規則',
     mobileSoloBtn: '單人開局',
     mobileMultiBtn: '多人連線',
+    saveProgressBtn: '儲存進度',
+    savedProgressToast: '已儲存對局進度 ✓',
+    resumeSoloBtn: '繼續進度',
+    resumeSoloModalTitle: '發現單人對局存檔',
+    resumeSoloModalDesc: '要從上次中斷的進度繼續，還是開啟全新對局？',
+    resumeSoloNewBtn: '開啟全新對局',
+    savedBadgeShort: '有存檔',
+    confirmSaveExitTitle: '儲存並返回大廳？',
+    confirmSaveExitDesc: '目前單人對局進度將自動儲存，隨時可從大廳繼續對戰！',
+    confirmSaveExitYes: '儲存並離開',
     settingsTitle: '遊戲設定',
     closeBtn: '關閉',
     confirmExitTitle: '確定返回大廳？',
@@ -885,6 +905,16 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     mobileRulesBtn: 'Rules',
     mobileSoloBtn: 'Solo Play',
     mobileMultiBtn: 'Multiplayer',
+    saveProgressBtn: 'Save Progress',
+    savedProgressToast: 'Match progress saved ✓',
+    resumeSoloBtn: 'Resume Match',
+    resumeSoloModalTitle: 'Saved Solo Match Found',
+    resumeSoloModalDesc: 'Continue from your last saved turn or start a fresh Solo match?',
+    resumeSoloNewBtn: 'Start New Match',
+    savedBadgeShort: 'Saved',
+    confirmSaveExitTitle: 'Save & Return to Lobby?',
+    confirmSaveExitDesc: 'Your current Solo match progress will be auto-saved so you can resume anytime!',
+    confirmSaveExitYes: 'Save & Exit',
     settingsTitle: 'Game Settings',
     closeBtn: 'Close',
     confirmExitTitle: 'Return to Lobby?',
@@ -1198,6 +1228,16 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     mobileRulesBtn: 'ルール',
     mobileSoloBtn: 'ソロ開局',
     mobileMultiBtn: 'マルチ対戦',
+    saveProgressBtn: '進捗を保存',
+    savedProgressToast: '対戦データを保存しました ✓',
+    resumeSoloBtn: '続きから再開',
+    resumeSoloModalTitle: '中断データがあります',
+    resumeSoloModalDesc: '前回の続きから再開しますか？それとも新しく始めますか？',
+    resumeSoloNewBtn: '新しく始める',
+    savedBadgeShort: '保存あり',
+    confirmSaveExitTitle: '保存してロビーに戻る？',
+    confirmSaveExitDesc: '現在のソロ対戦データは自動保存され、いつでもロビーから再開できます！',
+    confirmSaveExitYes: '保存して戻る',
     settingsTitle: 'ゲーム設定',
     closeBtn: '閉じる',
     confirmExitTitle: 'ロビーに戻りますか？',

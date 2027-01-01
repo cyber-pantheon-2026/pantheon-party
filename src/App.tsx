@@ -26,6 +26,7 @@ import { UI_STRINGS, fmt, pickText } from './i18n/translations';
 import { probeV2ArtPack, type HeroEmote } from './systems/artAssets';
 import { partyAudio } from './systems/audio';
 import { assignUniqueParticipantNames } from './systems/nickname';
+import { soloMatchSave, type SoloMatchSnapshot } from './systems/soloMatchSave';
 import { partyVoice, type PartyVoiceCue } from './systems/voicePlayer';
 import {
   computeStarCoinReward,
@@ -303,6 +304,11 @@ export const App: React.FC = () => {
     getQuickMatchTimeoutSec(),
   );
   const [mpNotice, setMpNotice] = useState<string | null>(null);
+  const [soloSnapshot, setSoloSnapshot] = useState<SoloMatchSnapshot | null>(() =>
+    soloMatchSave.load(),
+  );
+  const [saveToast, setSaveToast] = useState<string | null>(null);
+  const saveToastTimerRef = useRef<number | null>(null);
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('balanced');
   const [recenterSeq, setRecenterSeq] = useState(0);
   const [v2ArtRevision, setV2ArtRevision] = useState(0);
@@ -600,6 +606,11 @@ export const App: React.FC = () => {
       save.locale,
       save.playerName,
     );
+    const snap = soloMatchSave.save(fresh, {
+      speed: save.speed,
+      humanPlayerId: fresh.players[0]?.id,
+    });
+    setSoloSnapshot(snap);
     setGameState(fresh);
     setScreen('game');
   }, [
@@ -609,8 +620,98 @@ export const App: React.FC = () => {
     save.matchSettings,
     save.playerName,
     save.selectedCharacter,
+    save.speed,
     stopQuickMatchTimer,
   ]);
+
+  const resumeSoloMatch = useCallback(() => {
+    const snap = soloMatchSave.load();
+    if (!snap) {
+      startSoloMatch();
+      return;
+    }
+    partyAudio.unlock();
+    partyAudio.playSfx('skill');
+    if (qmSearchingRef.current) {
+      qmGenerationRef.current += 1;
+      stopQuickMatchTimer();
+      void partyRealtime.cancelQuickMatch();
+    }
+    if (onlineRoomRef.current) {
+      void partyRealtime.leaveRoom();
+      setOnlineRoom(null);
+      setMySeatIndex(null);
+    }
+    setShowMultiplayer(false);
+    setMpError(null);
+    setMpInfo(null);
+    recordedMatchRef.current = null;
+    lastCutInSeqRef.current = 0;
+    setActiveBannerCutIn(null);
+    setPicker(null);
+    setIsPaused(false);
+    setChatMessages([]);
+    if (snap.speed !== save.speed) {
+      updateSave((prev) => ({ ...prev, speed: snap.speed }));
+    }
+    setSoloSnapshot(snap);
+    setGameState(snap.gameState);
+    setScreen('game');
+    window.setTimeout(() => {
+      setRecenterSeq((n) => n + 1);
+    }, 120);
+  }, [save.speed, startSoloMatch, stopQuickMatchTimer, updateSave]);
+
+  const handleManualSaveSolo = useCallback(() => {
+    const curr = stateRef.current;
+    if (onlineRoomRef.current || !curr || curr.roomCode !== 'SOLO' || curr.phase === 'game_over') {
+      return;
+    }
+    partyAudio.playSfx('click');
+    const snap = soloMatchSave.save(curr, {
+      speed,
+      humanPlayerId: myPlayerIdRef.current,
+    });
+    if (snap) {
+      setSoloSnapshot(snap);
+      setSaveToast(UI_STRINGS[localeRef.current].savedProgressToast);
+      if (saveToastTimerRef.current !== null) {
+        window.clearTimeout(saveToastTimerRef.current);
+      }
+      saveToastTimerRef.current = window.setTimeout(() => {
+        setSaveToast(null);
+        saveToastTimerRef.current = null;
+      }, 2200);
+    }
+  }, [speed]);
+
+  // Auto-save Solo match at each human turn start (and auto-clear once finished!)
+  const lastAutoSavedKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (screen !== 'game' || isOnline || !gameState || gameState.roomCode !== 'SOLO') {
+      return;
+    }
+    if (gameState.phase === 'game_over') {
+      soloMatchSave.clear();
+      setSoloSnapshot(null);
+      lastAutoSavedKeyRef.current = '';
+      return;
+    }
+    const activeP = gameState.players[gameState.activePlayerIndex];
+    const isHumanTurnStart =
+      gameState.phase === 'turn_start' && activeP?.id === myPlayerId;
+    if (isHumanTurnStart) {
+      const saveKey = `${gameState.seed}:${gameState.turn}:${gameState.actionSeq}`;
+      if (saveKey !== lastAutoSavedKeyRef.current) {
+        lastAutoSavedKeyRef.current = saveKey;
+        const snap = soloMatchSave.save(gameState, {
+          speed,
+          humanPlayerId: myPlayerId,
+        });
+        if (snap) setSoloSnapshot(snap);
+      }
+    }
+  }, [screen, isOnline, gameState, myPlayerId, speed]);
 
   const executeLocalAction = useCallback(
     (action: ClientAction, explicitActorId?: string) => {
@@ -2062,6 +2163,17 @@ export const App: React.FC = () => {
       void partyRealtime.leaveRoom();
       setOnlineRoom(null);
       setMySeatIndex(null);
+    } else if (stateRef.current && stateRef.current.roomCode === 'SOLO') {
+      if (stateRef.current.phase === 'game_over') {
+        soloMatchSave.clear();
+        setSoloSnapshot(null);
+      } else {
+        const snap = soloMatchSave.save(stateRef.current, {
+          speed,
+          humanPlayerId: myPlayerIdRef.current,
+        });
+        setSoloSnapshot(snap);
+      }
     }
     setPicker(null);
     setActiveBannerCutIn(null);
@@ -2212,6 +2324,7 @@ export const App: React.FC = () => {
           locale={locale}
           selectedCharacter={save.selectedCharacter}
           save={save}
+          soloSave={soloSnapshot}
           muted={muted}
           fxMuted={fxMuted}
           voiceMuted={voiceMuted}
@@ -2219,6 +2332,7 @@ export const App: React.FC = () => {
           onChangeLocale={handleChangeLocale}
           onSelectCharacter={handleSelectCharacter}
           onStartSolo={startSoloMatch}
+          onResumeSolo={resumeSoloMatch}
           onOpenMultiplayer={handleOpenMultiplayer}
           onOpenAiOpponents={() => {
             partyAudio.unlock();
@@ -2358,6 +2472,10 @@ export const App: React.FC = () => {
             onUpdateSave={(next) => {
               saveLocalSave(next);
               setSave(next);
+              if (next.soloMatch) {
+                const imported = soloMatchSave.importSnapshot(next.soloMatch);
+                setSoloSnapshot(imported);
+              }
             }}
             onClose={() => setShowCloudSave(false)}
           />
@@ -2589,6 +2707,19 @@ export const App: React.FC = () => {
           >
             🎯<span className="mobile-hide-label"> {t.recenterBtn}</span>
           </button>
+
+          {!isOnline && gameState.phase !== 'game_over' && (
+            <button
+              type="button"
+              className="pop-util-pill desktop-only-pill"
+              onClick={handleManualSaveSolo}
+              title={t.saveProgressBtn}
+              aria-label={t.saveProgressBtn}
+              data-testid="topbar-save-solo-btn"
+            >
+              💾<span className="mobile-hide-label"> {t.saveProgressBtn}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -2974,9 +3105,22 @@ export const App: React.FC = () => {
       {showConfirmExit && (
         <ConfirmModal
           locale={locale}
+          title={!isOnline && gameState.phase !== 'game_over' ? t.confirmSaveExitTitle : undefined}
+          description={
+            !isOnline && gameState.phase !== 'game_over' ? t.confirmSaveExitDesc : undefined
+          }
+          confirmLabel={
+            !isOnline && gameState.phase !== 'game_over' ? t.confirmSaveExitYes : undefined
+          }
           onConfirm={handleBackToLobby}
           onCancel={() => setShowConfirmExit(false)}
         />
+      )}
+
+      {saveToast && (
+        <div className="save-progress-toast" role="status" data-testid="save-toast">
+          💾 {saveToast}
+        </div>
       )}
 
       {/* MOBILE GEAR SETTINGS MODAL */}
@@ -2988,6 +3132,7 @@ export const App: React.FC = () => {
           muted={muted}
           fxMuted={fxMuted}
           voiceMuted={voiceMuted}
+          canSaveSolo={!isOnline && gameState.phase !== 'game_over'}
           onToggleSpeed={() => handleSetSpeed(speed === 1 ? 2 : 1)}
           onCycleQuality={() =>
             setGraphicsQuality((q) =>
@@ -2998,6 +3143,7 @@ export const App: React.FC = () => {
           onToggleBgm={handleToggleMute}
           onToggleFx={handleToggleFxMute}
           onToggleVoice={handleToggleVoiceMute}
+          onSaveSolo={handleManualSaveSolo}
           onOpenRules={() => setShowRules(true)}
           onRequestLobby={() => setShowConfirmExit(true)}
           onClose={() => setShowMobileSettings(false)}

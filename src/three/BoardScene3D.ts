@@ -379,6 +379,7 @@ export class BoardScene3D {
   private closeUpActive = false;
   private lastActivePlayerIndex = -1;
   private lastActivePlayerTileId = -1;
+  private lastPhase: GameState['phase'] | null = null;
   private lastBossSpawned = false;
   private lastDiceSeq = -1;
   private currentState: GameState | null = null;
@@ -2679,9 +2680,13 @@ export class BoardScene3D {
     const turnChanged = state.activePlayerIndex !== this.lastActivePlayerIndex;
     const activeTileChanged =
       activePlayer !== undefined && activePlayer.tileId !== this.lastActivePlayerTileId;
+    const exitedBranch =
+      this.lastPhase === 'choose_branch' && state.phase !== 'choose_branch';
     const bossJustArrived = state.bossSpawned && !this.lastBossSpawned;
 
-    if (turnChanged) {
+    this.lastPhase = state.phase;
+
+    if (turnChanged || exitedBranch) {
       this.lastActivePlayerIndex = state.activePlayerIndex;
       if (!this.closeUpActive) {
         this.userPanPausedFollow = false;
@@ -2703,7 +2708,7 @@ export class BoardScene3D {
     } else if (
       !this.userPanPausedFollow &&
       !this.closeUpActive &&
-      (turnChanged || activeTileChanged) &&
+      (turnChanged || activeTileChanged || exitedBranch) &&
       activePlayer
     ) {
       const pos = this.tilePositions.get(activePlayer.tileId);
@@ -3523,6 +3528,9 @@ export class BoardScene3D {
       const rect = this.renderer.domElement.getBoundingClientRect();
       const hitTile = this.raycastForkTile(e.clientX, e.clientY, rect);
       if (hitTile !== null) {
+        // Re-engage smooth auto-follow immediately after clicking a 3D fork arrow!
+        this.userPanPausedFollow = false;
+        this.closeUpActive = false;
         this.callbacks.onChooseBranch(hitTile);
       }
     }

@@ -815,6 +815,7 @@
   }
 
   .mobile-cta-btn {
+    position: relative;
     width: 100%;
     min-height: 52px;
     padding: 12px 10px !important;
@@ -828,6 +829,91 @@
     border-radius: 16px !important;
     white-space: nowrap;
   }
+
+  .mobile-cta-save-dot {
+    position: absolute;
+    top: -9px;
+    right: 8px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ecfdf5;
+    border: 1.5px solid #064e3b;
+    font-size: 9.5px;
+    font-weight: 900;
+    line-height: 1.15;
+    box-shadow: 0 3px 10px rgba(6, 78, 59, 0.55);
+  }
+}
+
+/* Solo Match Mid-Game Save & Resume UI */
+.pp-btn-emerald {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #f0fdf4;
+  border: 2px solid #6ee7b7;
+  box-shadow: 0 4px 0 #064e3b, 0 8px 20px rgba(16, 185, 129, 0.35);
+  font-weight: 900;
+}
+
+.pp-btn-emerald:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.cta-resume-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 11px 12px !important;
+  font-size: 14px !important;
+}
+
+.cta-resume-sub {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #d1fae5;
+  opacity: 0.92;
+}
+
+.mobile-solo-resume-card {
+  max-width: 360px !important;
+  width: calc(100vw - 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mobile-solo-resume-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d8d0f5;
+  text-align: center;
+}
+
+.mobile-solo-resume-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.save-progress-toast {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 160;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(6, 78, 59, 0.94);
+  border: 1.5px solid #6ee7b7;
+  color: #ecfdf5;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  animation: partySubtitleIn 0.22s ease both;
 }
 
 /* ---------------------------------------------------------------

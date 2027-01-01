@@ -8,6 +8,11 @@ import type {
 } from '../../shared/types';
 import { CHARACTER_SKINS } from '../../shared/data/skins';
 import { detectDefaultLocale } from '../i18n/translations';
+import {
+  soloMatchSave,
+  validateSoloMatchSnapshot,
+  type SoloMatchSnapshot,
+} from './soloMatchSave';
 
 export interface MatchPlayerRecord {
   id: string;
@@ -52,6 +57,7 @@ export interface PartySaveData {
   ownedSkins: SkinId[];
   equippedSkins: Partial<Record<CharacterId, SkinId>>;
   playerName?: string;
+  soloMatch?: SoloMatchSnapshot | null;
   career: {
     matchesPlayed: number;
     wins: number;
@@ -124,6 +130,7 @@ function sanitizeSave(raw: unknown): PartySaveData {
     typeof obj.playerName === 'string' && obj.playerName.trim().length > 0
       ? obj.playerName.trim().slice(0, 16)
       : undefined;
+  const soloMatch = validateSoloMatchSnapshot(obj.soloMatch);
 
   // AI Opponents
   let aiOpponents: [CharacterId, CharacterId, CharacterId] = [...base.aiOpponents];
@@ -264,6 +271,7 @@ function sanitizeSave(raw: unknown): PartySaveData {
     ownedSkins: Array.from(ownedSet),
     equippedSkins,
     ...(playerName ? { playerName } : {}),
+    ...(soloMatch ? { soloMatch } : {}),
     career: {
       matchesPlayed: Math.max(0, Math.floor(Number(rawCareer.matchesPlayed ?? 0) || 0)),
       wins: Math.max(0, Math.floor(Number(rawCareer.wins ?? 0) || 0)),
@@ -382,7 +390,11 @@ export function recordMatchResult(
 }
 
 export function exportSaveJson(save: PartySaveData): string {
-  return JSON.stringify(save, null, 2);
+  const activeSolo = soloMatchSave.load() ?? save.soloMatch ?? null;
+  const payload: PartySaveData = activeSolo
+    ? { ...save, soloMatch: activeSolo }
+    : { ...save, soloMatch: undefined };
+  return JSON.stringify(payload, null, 2);
 }
 
 export function importSaveJson(

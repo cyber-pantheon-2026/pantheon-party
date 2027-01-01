@@ -16,12 +16,14 @@ import {
 } from '../systems/artAssets';
 import { partyAudio } from '../systems/audio';
 import { getEquippedSkin, type PartySaveData } from '../systems/saveManager';
+import type { SoloMatchSnapshot } from '../systems/soloMatchSave';
 import { partyVoice } from '../systems/voicePlayer';
 
 interface LobbyScreenProps {
   locale: Locale;
   selectedCharacter: CharacterId;
   save: PartySaveData;
+  soloSave: SoloMatchSnapshot | null;
   muted: boolean;
   fxMuted: boolean;
   voiceMuted: boolean;
@@ -29,6 +31,7 @@ interface LobbyScreenProps {
   onChangeLocale: (locale: Locale) => void;
   onSelectCharacter: (id: CharacterId) => void;
   onStartSolo: () => void;
+  onResumeSolo: () => void;
   onOpenMultiplayer: () => void;
   onOpenAiOpponents: () => void;
   onOpenMatchSettings: () => void;
@@ -122,6 +125,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   locale,
   selectedCharacter,
   save,
+  soloSave,
   muted,
   fxMuted,
   voiceMuted,
@@ -129,6 +133,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onChangeLocale,
   onSelectCharacter,
   onStartSolo,
+  onResumeSolo,
   onOpenMultiplayer,
   onOpenAiOpponents,
   onOpenMatchSettings,
@@ -158,6 +163,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
   const [showMobileHeroModal, setShowMobileHeroModal] = useState(false);
+  const [showMobileSoloModal, setShowMobileSoloModal] = useState(false);
+  const soloHeroLabel = soloSave
+    ? pickText(getCharacterDef(soloSave.summary.heroId).name, locale)
+    : '';
   const [speechBubble, setSpeechBubble] = useState<{
     seq: number;
     charId: CharacterId;
@@ -789,6 +798,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </div>
 
             <div className="lobby-right-ctas">
+              {soloSave && (
+                <button
+                  type="button"
+                  className="pp-btn pp-btn-emerald cta-resume-btn"
+                  onClick={onResumeSolo}
+                  data-testid="desktop-resume-solo-btn"
+                >
+                  <span>▶ {t.resumeSoloBtn}（R{soloSave.summary.turn} · {soloHeroLabel}）</span>
+                  <span className="cta-resume-sub">
+                    Lv.{soloSave.summary.level} · 🪙 {soloSave.summary.coins}
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
                 className="pp-btn pp-btn-gold cta-solo-btn"
@@ -862,10 +885,23 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           <button
             type="button"
             className="pp-btn pp-btn-gold mobile-cta-btn"
-            onClick={onStartSolo}
+            onClick={() => {
+              if (soloSave) {
+                partyAudio.unlock();
+                partyAudio.playSfx('click');
+                setShowMobileSoloModal(true);
+              } else {
+                onStartSolo();
+              }
+            }}
             data-testid="mobile-solo-start-btn"
           >
-            🎲 {t.mobileSoloBtn}
+            <span>🎲 {t.mobileSoloBtn}</span>
+            {soloSave && (
+              <span className="mobile-cta-save-dot" data-testid="mobile-solo-save-badge">
+                ● {t.savedBadgeShort}
+              </span>
+            )}
           </button>
 
           <button
@@ -878,6 +914,67 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </button>
         </footer>
       </div>
+
+      {/* MOBILE SOLO RESUME vs NEW MATCH SHEET */}
+      {showMobileSoloModal && soloSave && (
+        <div
+          className="modal-backdrop temple-backdrop mobile-hero-modal-backdrop"
+          onClick={() => setShowMobileSoloModal(false)}
+          data-testid="mobile-solo-resume-modal"
+        >
+          <div
+            className="modal-card temple-panel mobile-solo-resume-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="temple-corner tl" />
+            <div className="temple-corner tr" />
+            <div className="temple-corner bl" />
+            <div className="temple-corner br" />
+
+            <div className="modal-header">
+              <h2 className="modal-title">💾 {t.resumeSoloModalTitle}</h2>
+              <button
+                type="button"
+                className="pp-btn pp-btn-glass"
+                style={{ padding: '6px 12px' }}
+                onClick={() => setShowMobileSoloModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="mobile-solo-resume-desc">{t.resumeSoloModalDesc}</p>
+
+            <div className="mobile-solo-resume-actions">
+              <button
+                type="button"
+                className="pp-btn pp-btn-emerald"
+                style={{ width: '100%', padding: '13px 16px' }}
+                onClick={() => {
+                  setShowMobileSoloModal(false);
+                  onResumeSolo();
+                }}
+                data-testid="mobile-resume-solo-btn"
+              >
+                ▶ {t.resumeSoloBtn}（R{soloSave.summary.turn} · {soloHeroLabel}）
+              </button>
+
+              <button
+                type="button"
+                className="pp-btn pp-btn-gold"
+                style={{ width: '100%', padding: '12px 16px' }}
+                onClick={() => {
+                  setShowMobileSoloModal(false);
+                  onStartSolo();
+                }}
+                data-testid="mobile-new-solo-btn"
+              >
+                🎲 {t.resumeSoloNewBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MOBILE HERO SELECT & SKILL MODAL */}
       {showMobileHeroModal && (

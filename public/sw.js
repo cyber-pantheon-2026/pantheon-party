@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pantheon-party-pwa-v2';
+const CACHE_NAME = 'pantheon-party-pwa-v3';
 
 const VIDEO_EXT_RE = /\.(webm|mp4|mov|m4v)(\?|$)/i;
 const MANIFEST_OR_JSON_RE = /\.(json|webmanifest)$/i;
