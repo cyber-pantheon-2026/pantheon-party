@@ -451,8 +451,8 @@ export const App: React.FC = () => {
     setActiveBannerCutIn(cutIn);
   }, [gameState?.lastCutIn, gameState?.phase, gameState?.pendingDuel?.attackerId, myPlayerId]);
 
-  // 2. Bulletproof auto-dismiss timer — 1.0s (1000ms) event banner!
-  const bannerDurationMs = speed === 2 ? 750 : 1000;
+  // 2. Bulletproof auto-dismiss timer — 1.5s (1500ms) event banner!
+  const bannerDurationMs = speed === 2 ? 1100 : 1500;
   useEffect(() => {
     if (!activeBannerCutIn) return undefined;
     const activeSeq = activeBannerCutIn.seq;
@@ -1655,8 +1655,8 @@ export const App: React.FC = () => {
     if (isAiActor || isAiOnlyCombatResolved) {
       let delay = speed === 2 ? 250 : 520;
       if (isAiOnlyCombatResolved || (gameState.phase === 'combat' && gameState.activeCombat?.step === 'resolved')) {
-        // Resolved combat result holds exactly 1.0s with the visible bottom progress bar
-        delay = speed === 2 ? 600 : 1000;
+        // Resolved combat result holds exactly 1.5s with the visible bottom progress bar
+        delay = speed === 2 ? 1000 : 1500;
       } else if (gameState.phase === 'combat') {
         delay = speed === 2 ? 300 : 600;
       } else if (gameState.phase === 'roulette') {

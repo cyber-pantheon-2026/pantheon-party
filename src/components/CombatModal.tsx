@@ -131,7 +131,7 @@ const RollCard: React.FC<{
   </div>
 );
 
-const RESOLVE_AUTO_MS = 1000;
+const RESOLVE_AUTO_MS = 1500;
 
 export const CombatModal: React.FC<CombatModalProps> = ({
   state,
@@ -184,7 +184,7 @@ export const CombatModal: React.FC<CombatModalProps> = ({
     return undefined;
   }, [combat, state, locale]);
 
-  // Auto-advance resolved combat cleanly in 1.0s (with visible bottom progress bar!)
+  // Auto-advance resolved combat cleanly in 1.5s (with visible bottom progress bar!)
   useEffect(() => {
     if (!combat || combat.step !== 'resolved') return undefined;
     const actor = getActorPlayerIdForPhase(state);
@@ -632,7 +632,7 @@ export const CombatModal: React.FC<CombatModalProps> = ({
               </div>
             )}
 
-            {/* Visible 1.0s Bottom Countdown Progress Bar */}
+            {/* Visible 1.5s Bottom Countdown Progress Bar */}
             <div className="combat-auto-bar" data-testid="combat-auto-bar" aria-hidden="true">
               <div
                 key={`bar-${combat.id}`}
