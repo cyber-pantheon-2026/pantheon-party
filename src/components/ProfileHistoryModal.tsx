@@ -5,6 +5,7 @@ import { UI_STRINGS, pickText } from '../i18n/translations';
 import { getAvatarUrl } from '../systems/artAssets';
 import { partyAudio } from '../systems/audio';
 import { generateRandomNickname } from '../systems/nickname';
+import { usePwaInstall } from '../systems/pwaInstall';
 import type { MatchRecord } from '../systems/saveManager';
 
 export interface InspectableProfile {
@@ -40,6 +41,10 @@ const PROFILE_COPY: Record<
     favHero: string;
     cloudBtn: string;
     walletLabel: string;
+    pwaInstallBtn: string;
+    pwaIosHint: string;
+    pwaManualHint: string;
+    pwaInstalledTag: string;
   }
 > = {
   'zh-TW': {
@@ -50,6 +55,10 @@ const PROFILE_COPY: Record<
     favHero: '最常使用',
     cloudBtn: '☁️ 雲端存檔',
     walletLabel: '星幣餘額',
+    pwaInstallBtn: '📲 安裝至主畫面 (PWA)',
+    pwaIosHint: 'iOS Safari：點底部分享鈕 → 加入主畫面',
+    pwaManualHint: '請使用瀏覽器選單或網址列「安裝應用程式」加入主畫面',
+    pwaInstalledTag: '已送出安裝！',
   },
   en: {
     nicknameLabel: 'Astral Nickname',
@@ -59,6 +68,10 @@ const PROFILE_COPY: Record<
     favHero: 'Favorite',
     cloudBtn: '☁️ Cloud Save',
     walletLabel: 'Star Coins',
+    pwaInstallBtn: '📲 Install App (PWA)',
+    pwaIosHint: 'iOS Safari: Tap Share → Add to Home Screen',
+    pwaManualHint: 'Use your browser menu or address bar to install to Home Screen',
+    pwaInstalledTag: 'Install started!',
   },
   ja: {
     nicknameLabel: 'ニックネーム',
@@ -68,6 +81,10 @@ const PROFILE_COPY: Record<
     favHero: 'お気に入り',
     cloudBtn: '☁️ クラウドセーブ',
     walletLabel: 'スターコイン',
+    pwaInstallBtn: '📲 ホーム画面に追加 (PWA)',
+    pwaIosHint: 'iOS Safari：下部の共有ボタン → ホーム画面に追加',
+    pwaManualHint: 'ブラウザのメニューまたはアドレスバーからインストールできます',
+    pwaInstalledTag: 'インストール開始！',
   },
 };
 
@@ -89,6 +106,20 @@ export const ProfileHistoryModal: React.FC<ProfileHistoryModalProps> = ({
 
   const [draftName, setDraftName] = useState(profile.name);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [pwaFeedback, setPwaFeedback] = useState<'none' | 'manual' | 'accepted'>('none');
+  const pwa = usePwaInstall();
+
+  const handlePwaInstallClick = async () => {
+    partyAudio.playSfx('click');
+    if (pwa.canPromptInstall) {
+      const outcome = await pwa.promptInstall();
+      if (outcome === 'accepted') {
+        setPwaFeedback('accepted');
+      }
+      return;
+    }
+    setPwaFeedback('manual');
+  };
 
   const handleSaveNickname = (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,6 +268,30 @@ export const ProfileHistoryModal: React.FC<ProfileHistoryModalProps> = ({
               )}
             </div>
           </form>
+        )}
+
+        {/* Subtle Non-Intrusive PWA Install Bar (auto-hidden in standalone mode) */}
+        {isSelf && !pwa.isStandalone && (
+          <div className="profile-pwa-box" data-testid="profile-pwa-section">
+            <div className="profile-pwa-row">
+              <button
+                type="button"
+                className="pp-btn pp-btn-glass profile-pwa-btn"
+                onClick={handlePwaInstallClick}
+                data-testid="profile-pwa-install-btn"
+              >
+                {pc.pwaInstallBtn}
+              </button>
+              {pwaFeedback === 'accepted' && (
+                <span className="profile-saved-pill">✓ {pc.pwaInstalledTag}</span>
+              )}
+            </div>
+            <div className="profile-pwa-hint" data-testid="profile-pwa-hint">
+              {pwaFeedback === 'manual' && !pwa.isIosSafari
+                ? pc.pwaManualHint
+                : pc.pwaIosHint}
+            </div>
+          </div>
         )}
 
         {/* Match History List */}

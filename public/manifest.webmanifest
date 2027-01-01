@@ -1,0 +1,31 @@
+{
+  "name": "星界派對 | Pantheon Party",
+  "short_name": "星界派對",
+  "description": "Cyber Pantheon 星界派對桌遊 — 支援單機對戰與線上多人派對",
+  "start_url": "/pantheon-party/",
+  "scope": "/pantheon-party/",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "background_color": "#0d0a1f",
+  "theme_color": "#0d0a1f",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
