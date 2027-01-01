@@ -1,0 +1,1747 @@
+{
+  "engine": "voicevox_core_0.17.2_expressive_va2",
+  "version": "va2",
+  "variationsPerCue": 3,
+  "characters": {
+    "gemini": {
+      "speakerName": "VOICEVOX:春日部つむぎ",
+      "clips": {
+        "lobby_greet": [
+          "./assets_v2/voices/gemini/lobby_greet.mp3?v=va2",
+          "./assets_v2/voices/gemini/lobby_greet_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/lobby_greet_3.mp3?v=va2"
+        ],
+        "lobby_like": [
+          "./assets_v2/voices/gemini/lobby_like.mp3?v=va2",
+          "./assets_v2/voices/gemini/lobby_like_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/lobby_like_3.mp3?v=va2"
+        ],
+        "lobby_dislike": [
+          "./assets_v2/voices/gemini/lobby_dislike.mp3?v=va2",
+          "./assets_v2/voices/gemini/lobby_dislike_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/lobby_dislike_3.mp3?v=va2"
+        ],
+        "turn_start": [
+          "./assets_v2/voices/gemini/turn_start.mp3?v=va2",
+          "./assets_v2/voices/gemini/turn_start_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/turn_start_3.mp3?v=va2"
+        ],
+        "roll_high": [
+          "./assets_v2/voices/gemini/roll_high.mp3?v=va2",
+          "./assets_v2/voices/gemini/roll_high_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/roll_high_3.mp3?v=va2"
+        ],
+        "roll_low": [
+          "./assets_v2/voices/gemini/roll_low.mp3?v=va2",
+          "./assets_v2/voices/gemini/roll_low_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/roll_low_3.mp3?v=va2"
+        ],
+        "play_card": [
+          "./assets_v2/voices/gemini/play_card.mp3?v=va2",
+          "./assets_v2/voices/gemini/play_card_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/play_card_3.mp3?v=va2"
+        ],
+        "skill_cast": [
+          "./assets_v2/voices/gemini/skill_cast.mp3?v=va2",
+          "./assets_v2/voices/gemini/skill_cast_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/skill_cast_3.mp3?v=va2"
+        ],
+        "duel_start": [
+          "./assets_v2/voices/gemini/duel_start.mp3?v=va2",
+          "./assets_v2/voices/gemini/duel_start_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/duel_start_3.mp3?v=va2"
+        ],
+        "hit_trap": [
+          "./assets_v2/voices/gemini/hit_trap.mp3?v=va2",
+          "./assets_v2/voices/gemini/hit_trap_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/hit_trap_3.mp3?v=va2"
+        ],
+        "victory": [
+          "./assets_v2/voices/gemini/victory.mp3?v=va2",
+          "./assets_v2/voices/gemini/victory_2.mp3?v=va2",
+          "./assets_v2/voices/gemini/victory_3.mp3?v=va2"
+        ]
+      },
+      "variants": {
+        "lobby_greet": [
+          {
+            "url": "./assets_v2/voices/gemini/lobby_greet.mp3?v=va2",
+            "text": {
+              "zh-TW": "喵嗚～星界派對開幕啦！今晚也要大玩特玩喵！",
+              "en": "Nyaa~! Astral Party is live! Let us roll tonight!",
+              "ja": "にゃあ！星界パーティー開幕っ！今夜もいっくよーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/lobby_greet_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "啊、主人等你超久了！今晚把星幣通通搜刮光喵！",
+              "en": "Oh, Master! Been waiting! Let us grab every star coin!",
+              "ja": "あっ、ご主人！待ってたよっ！星コインぜんぶ奪っちゃお！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/lobby_greet_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "哈基米準備完畢！快點快點，擲骰子出發喵！",
+              "en": "Gemini is all set! Come on, let us roll the dice!",
+              "ja": "はきみ、準備オッケー！ほらほら、サイコロ振ろうにゃ！"
+            }
+          }
+        ],
+        "lobby_like": [
+          {
+            "url": "./assets_v2/voices/gemini/lobby_like.mp3?v=va2",
+            "text": {
+              "zh-TW": "欸嘿嘿♪ 最喜歡摸摸頭了！幹勁直接衝滿喵！",
+              "en": "Ehehe♪ Love the headpats! Full starlight energy!",
+              "ja": "えへへっ♪ なでなで大好きっ！やる気マックスだよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/lobby_like_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "呼嚕呼嚕～♪ 主人的手好暖喔喵！再多誇我幾句嘛！",
+              "en": "Purr~♪ Your hand is so warm! Praise me even more!",
+              "ja": "ごろごろ〜っ♪ ご主人の手、あったかいにゃ！もっと褒めて！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/lobby_like_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "哇咿！快賞我小魚乾！今晚絕對拿冠軍給你看喵！",
+              "en": "Yay! Hand over the fish treats! I am winning tonight!",
+              "ja": "わぁい！ご褒美の小魚ちょうだいっ！今夜絶対勝つにゃ！"
+            }
+          }
+        ],
+        "lobby_dislike": [
+          {
+            "url": "./assets_v2/voices/gemini/lobby_dislike.mp3?v=va2",
+            "text": {
+              "zh-TW": "哈氣——！都說過尾巴絕對不可以碰的啦喵！",
+              "en": "Hiss!! I told you hands off my tail!",
+              "ja": "シャーッ！しっぽは絶対ダメって言ったでしょっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/lobby_dislike_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "唔——！再戳我的星空王冠，我就要咬人囉喵！",
+              "en": "Hmph! Poke my floating tiara and I will bite!",
+              "ja": "むぅーっ！星冠つついたら、ガブッて噛んじゃうぞっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/lobby_dislike_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "喂！別亂碰奇怪的地方啦！都要炸毛了喵！",
+              "en": "Hey, stop poking me! My fur is standing on end!",
+              "ja": "こらっ、変なとこ触んなっ！毛が逆立っちゃうにゃあ！"
+            }
+          }
+        ],
+        "turn_start": [
+          {
+            "url": "./assets_v2/voices/gemini/turn_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "太好啦，輪到本哈基米了！給我睜大眼看囉喵！",
+              "en": "Yay, my turn! Watch this closely!",
+              "ja": "やったぁっ、あたしの番！よーく見ててねっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/turn_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "久等啦！雙子星引擎全開衝刺喵——！",
+              "en": "Here I come! Twin-star engines at full blast!",
+              "ja": "お待たせーっ！双子星エンジン全開で行くよーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/turn_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "哼哼，重頭戲來啦！讓你見識最神一步喵！",
+              "en": "Heh, now the fun starts! Watch this genius move!",
+              "ja": "ふふんっ、本番はここから！神ムーブ見せちゃうにゃ！"
+            }
+          }
+        ],
+        "roll_high": [
+          {
+            "url": "./assets_v2/voices/gemini/roll_high.mp3?v=va2",
+            "text": {
+              "zh-TW": "大獎大獎！神級點數降臨！全速出發喵——！",
+              "en": "Jackpot!! God-tier roll! Here we go!!",
+              "ja": "大当たりーっ！神出目きたぁっ！いくよーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/roll_high_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "看到了嗎！？星光加護全開，一口氣甩飛大家喵！",
+              "en": "See that?! Starlight boost—leaving you all in the dust!",
+              "ja": "みた！？星光の加護で一気にぶっちぎるにゃーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/roll_high_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "嗚喔喔太神啦！一路直衝終點喵！",
+              "en": "Whoa, massive roll! Straight shot to victory!",
+              "ja": "うおおっ、最高じゃん！ゴールまで一直線だよっ！"
+            }
+          }
+        ],
+        "roll_low": [
+          {
+            "url": "./assets_v2/voices/gemini/roll_low.mp3?v=va2",
+            "text": {
+              "zh-TW": "嗚哇好小…算了啦，下一把再贏回來喵！",
+              "en": "Uwaa, tiny roll... whatever, next turn is mine!",
+              "ja": "うわぁんっ、ちっちゃ…まぁいっか、次があるしっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/roll_low_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "欸欸就這樣！？骰子先生你再爭氣一點嘛喵！",
+              "en": "Whaat, just that?! Come on dice, try harder!",
+              "ja": "ええっ、これだけ！？サイコロさん頑張ってよぉっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/roll_low_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "唔唔，現在只是在集氣喵…下次絕對擲爆！",
+              "en": "Hmm, just charging up... next roll will be huge!",
+              "ja": "むむっ、今はチャージ中だにゃ…次ぜったいデカいの出す！"
+            }
+          }
+        ],
+        "play_card": [
+          {
+            "url": "./assets_v2/voices/gemini/play_card.mp3?v=va2",
+            "text": {
+              "zh-TW": "就決定用這張卡啦！看我的王牌喵！",
+              "en": "Playing my trump card right now!",
+              "ja": "このカード使っちゃうよっ！とっておきの切り札っ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/play_card_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "登登！秘密星卡發動！嚇了一大跳對吧喵？",
+              "en": "Ta-da! Astral Card activate! Surprised you, right?!",
+              "ja": "じゃーんっ！星カード発動！びっくりしたでしょっ？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/play_card_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "就是現在！一口氣把棋盤掀翻過來喵！",
+              "en": "Now is my chance! Flipping the whole board!",
+              "ja": "今がチャンスっ！これで盤面ひっくり返すにゃ！"
+            }
+          }
+        ],
+        "skill_cast": [
+          {
+            "url": "./assets_v2/voices/gemini/skill_cast.mp3?v=va2",
+            "text": {
+              "zh-TW": "雙子星躍遷！讓你見識星塵的神威喵！",
+              "en": "Gemini Star Jump! Behold the power of starlight!",
+              "ja": "ジェミニ・スタージャンプっ！星屑の神威、見せちゃうよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/skill_cast_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "閃耀吧雙子星！百萬上下文奧義接招喵！",
+              "en": "Shine, Twin Stars! Taste my million-context ultimate!",
+              "ja": "きらめけ双子星っ！百万コンテキスト奥義、食らえにゃ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/skill_cast_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "星光爆發！全場星星通通歸本哈基米啦喵！",
+              "en": "Starlight Burst! Sweeping up every single star!",
+              "ja": "スターライト・バーストっ！星ぜんぶ独り占めだよっ！"
+            }
+          }
+        ],
+        "duel_start": [
+          {
+            "url": "./assets_v2/voices/gemini/duel_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "決勝負吧喵！本哈基米絕對不會輸的！",
+              "en": "Duel time! No way I am losing this!",
+              "ja": "勝負だにゃっ！あたし、絶対負けないんだからっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/duel_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "單挑奉陪！接下本哈基米的星光貓貓拳喵！",
+              "en": "1v1 showdown? Catch these starlight cat punches!",
+              "ja": "タイマン上等っ！星光猫パンチ、食らってみなさいっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/duel_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "你的星幣我全收下囉！做好覺悟了嗎喵！",
+              "en": "Taking all your coins! Better brace yourself!",
+              "ja": "コイン全部もらっちゃうよっ！覚悟しなさいにゃ！"
+            }
+          }
+        ],
+        "hit_trap": [
+          {
+            "url": "./assets_v2/voices/gemini/hit_trap.mp3?v=va2",
+            "text": {
+              "zh-TW": "呀啊！好痛痛…設陷阱什麼的太卑鄙了喵！",
+              "en": "Kyaa! Ouch... traps are totally unfair!",
+              "ja": "きゃあっ！いたたっ…罠なんてずるいよぉっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/hit_trap_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "嗚哇！？哪來的陷阱啦喵！我記住你了！",
+              "en": "Whoa?! A trap here?! I will remember this!",
+              "ja": "ふぇぇっ！？落とし穴！？絶対に覚えてなさいよっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/hit_trap_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "哈氣——！到底是誰放的陷阱！加倍奉還喵！",
+              "en": "Hiss! Who planted this?! Payback will be double!",
+              "ja": "シャーッ！誰が仕掛けたのっ！倍返ししてやるにゃ！"
+            }
+          }
+        ],
+        "victory": [
+          {
+            "url": "./assets_v2/voices/gemini/victory.mp3?v=va2",
+            "text": {
+              "zh-TW": "耶——！冠軍到手！本哈基米是最亮的一顆星喵！",
+              "en": "Yay!! Victory! I am the brightest star tonight!",
+              "ja": "やったーっ！優勝だよっ！あたしが一番星にゃー！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/victory_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "欸嘿嘿大勝利！主人快摸摸頭誇獎我喵！",
+              "en": "Ehehe, grand victory! Give me headpats, Master!",
+              "ja": "えへへっ、大勝利ーっ！ご主人、いっぱいなでなでしてっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/gemini/victory_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "完美奪冠！今晚派對主角就是本哈基米喵！",
+              "en": "Perfect win! Tonight's MVP is officially Gemini!",
+              "ja": "パーフェクトウィンっ！今夜の主役ははきみに決定っ！"
+            }
+          }
+        ]
+      }
+    },
+    "chatgpt": {
+      "speakerName": "VOICEVOX:四国めたん",
+      "clips": {
+        "lobby_greet": [
+          "./assets_v2/voices/chatgpt/lobby_greet.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/lobby_greet_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/lobby_greet_3.mp3?v=va2"
+        ],
+        "lobby_like": [
+          "./assets_v2/voices/chatgpt/lobby_like.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/lobby_like_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/lobby_like_3.mp3?v=va2"
+        ],
+        "lobby_dislike": [
+          "./assets_v2/voices/chatgpt/lobby_dislike.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/lobby_dislike_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/lobby_dislike_3.mp3?v=va2"
+        ],
+        "turn_start": [
+          "./assets_v2/voices/chatgpt/turn_start.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/turn_start_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/turn_start_3.mp3?v=va2"
+        ],
+        "roll_high": [
+          "./assets_v2/voices/chatgpt/roll_high.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/roll_high_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/roll_high_3.mp3?v=va2"
+        ],
+        "roll_low": [
+          "./assets_v2/voices/chatgpt/roll_low.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/roll_low_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/roll_low_3.mp3?v=va2"
+        ],
+        "play_card": [
+          "./assets_v2/voices/chatgpt/play_card.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/play_card_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/play_card_3.mp3?v=va2"
+        ],
+        "skill_cast": [
+          "./assets_v2/voices/chatgpt/skill_cast.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/skill_cast_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/skill_cast_3.mp3?v=va2"
+        ],
+        "duel_start": [
+          "./assets_v2/voices/chatgpt/duel_start.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/duel_start_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/duel_start_3.mp3?v=va2"
+        ],
+        "hit_trap": [
+          "./assets_v2/voices/chatgpt/hit_trap.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/hit_trap_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/hit_trap_3.mp3?v=va2"
+        ],
+        "victory": [
+          "./assets_v2/voices/chatgpt/victory.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/victory_2.mp3?v=va2",
+          "./assets_v2/voices/chatgpt/victory_3.mp3?v=va2"
+        ]
+      },
+      "variants": {
+        "lobby_greet": [
+          {
+            "url": "./assets_v2/voices/chatgpt/lobby_greet.mp3?v=va2",
+            "text": {
+              "zh-TW": "呵呵♪ 歡迎來到星界派對！今晚的主角可是龍娘姊姊喔？",
+              "en": "Hehe♪ Welcome to Astral Party! Tonight belongs to big sis!",
+              "ja": "ふふっ♪ 星界パーティーへようこそ！今夜の主役はお姉さんよ？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/lobby_greet_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "哎呀真乖呢♪ 來吧，跟白龍姊姊大玩一場囉！",
+              "en": "Oh, what a sweetheart♪ Come play with big sis!",
+              "ja": "あら、いい子ねっ♪ さあ、白龍のお姉さんと遊びましょ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/lobby_greet_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "歡迎回來呀！星塵舞台要開演囉？",
+              "en": "Welcome back! The starlight stage is opening now!",
+              "ja": "おかえりなさいっ！星屑の舞台、もう幕が開くわよ？"
+            }
+          }
+        ],
+        "lobby_like": [
+          {
+            "url": "./assets_v2/voices/chatgpt/lobby_like.mp3?v=va2",
+            "text": {
+              "zh-TW": "哎呀真開心呢♪ 把白龍的祝福分給你喔！",
+              "en": "Oh my, how sweet♪ Sharing my dragon blessing!",
+              "ja": "あらっ、嬉しいわ♪ 白龍の祝福を分けてあげるねっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/lobby_like_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "呵呵♪ 真愛撒嬌呢！姊姊最喜歡這樣的好孩子囉！",
+              "en": "Hehe♪ So affectionate! Big sis adores that!",
+              "ja": "ふふっ♪ 甘えん坊さんね！お姉さん、そういうの大好きよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/lobby_like_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "哎呀真貼心呢♪ 姊姊偷偷給你必勝秘訣好不好？",
+              "en": "How thoughtful♪ Want a secret winning tip as reward?",
+              "ja": "まあ、気が利くのねっ♪ ご褒美に勝利のコツ、教えちゃおっか？"
+            }
+          }
+        ],
+        "lobby_dislike": [
+          {
+            "url": "./assets_v2/voices/chatgpt/lobby_dislike.mp3?v=va2",
+            "text": {
+              "zh-TW": "喂！不准對龍翼惡作劇喔！真是的！",
+              "en": "Hey! No teasing my dragon wings! Honestly!",
+              "ja": "こらっ！翼にイタズラしちゃダメでしょうっ？もう！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/lobby_dislike_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "欸！偷摸龍角是犯規的喔！小心姊姊懲罰你呀！",
+              "en": "Hold on! Touching my horns is off-limits!",
+              "ja": "ちょっと！角に触るのは反則よっ！お仕置きしちゃうわよ？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/lobby_dislike_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "真是個搗蛋鬼！白龍尾巴可是很敏感的喔！",
+              "en": "Such a prankster! A dragon's tail is delicate!",
+              "ja": "もうっ、いたずらっ子ね！しっぽは繊細なんだからっ！"
+            }
+          }
+        ],
+        "turn_start": [
+          {
+            "url": "./assets_v2/voices/chatgpt/turn_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "來吧，輪到姊姊的回合囉！優雅出擊～！",
+              "en": "My turn now! Time to play this gracefully!",
+              "ja": "さあ、お姉さんのターンよっ！優雅にいくわよ〜！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/turn_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "久等啦♪ 看好白龍姊姊華麗的步伐喔！",
+              "en": "Sorry to wait♪ Watch the White Dragon's stride!",
+              "ja": "お待たせっ♪ 白龍の華麗なステップ、見ててね！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/turn_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "呵呵，整座棋盤都看穿囉！姊姊這就出招！",
+              "en": "Hehe, I read the whole board. Making my move!",
+              "ja": "ふふっ、盤面は読めたわ！さあ、動くわよっ！"
+            }
+          }
+        ],
+        "roll_high": [
+          {
+            "url": "./assets_v2/voices/chatgpt/roll_high.mp3?v=va2",
+            "text": {
+              "zh-TW": "太棒的點數了！連命運都站在姊姊這邊呢！",
+              "en": "Splendid roll! Fortune smiles upon big sis!",
+              "ja": "素晴らしい出目っ！運命もお姉さんの味方ねっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/roll_high_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "哎呀完美骰子！展開龍翼一口氣超車囉！",
+              "en": "Flawless dice! Spreading my wings to soar past!",
+              "ja": "まあっ、完璧なダイス！翼を広げて一気に追い抜くわよっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/roll_high_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "呵呵，這就是王者的手氣！大家姊姊先走一步囉！",
+              "en": "Hehe, royal luck! Leaving everyone behind!",
+              "ja": "ふふっ、王者の引きよっ！みんな、置いていくわね？"
+            }
+          }
+        ],
+        "roll_low": [
+          {
+            "url": "./assets_v2/voices/chatgpt/roll_low.mp3?v=va2",
+            "text": {
+              "zh-TW": "哎呀呀稍微低調呢…別急慢慢來囉♪",
+              "en": "Oh dear, modest roll... no need to rush!",
+              "ja": "あららっ、控えめね…まぁ、焦らずいきましょう♪"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/roll_low_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "唔呵呵，偶爾散步也不錯呀？這才叫從容呢！",
+              "en": "Ufufu, a leisurely stroll shows pure poise!",
+              "ja": "うふふ、たまにはお散歩もいいものよ？余裕の表れね！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/roll_low_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "這只是暴風雨前的寧靜！下回合一口氣贏回來！",
+              "en": "Calm before the storm! I will catch up next turn!",
+              "ja": "嵐の前の静けさよっ！次で一気に取り戻すわ！"
+            }
+          }
+        ],
+        "play_card": [
+          {
+            "url": "./assets_v2/voices/chatgpt/play_card.mp3?v=va2",
+            "text": {
+              "zh-TW": "就用這張牌徹底扭轉局勢吧！",
+              "en": "Watch this card turn the whole tide!",
+              "ja": "この一枚で流れを変えてみせるわっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/play_card_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "看來是時候亮出姊姊的王牌了呢！",
+              "en": "Time to unveil my favorite trump card!",
+              "ja": "とっておきの切り札っ、披露する時が来たわね！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/play_card_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "來吧，龍娘姊姊送出的驚喜大禮♪ 請收下！",
+              "en": "A lovely surprise gift from big sis♪ Enjoy!",
+              "ja": "さあ、お姉さんからのプレゼントよっ♪ 受け取って！"
+            }
+          }
+        ],
+        "skill_cast": [
+          {
+            "url": "./assets_v2/voices/chatgpt/skill_cast.mp3?v=va2",
+            "text": {
+              "zh-TW": "白龍熾焰！把整座棋盤都燃亮吧！",
+              "en": "White Dragon Blaze! Illuminate the entire board!",
+              "ja": "白龍の熾焔よっ！盤面を焼き尽くしなさいっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/skill_cast_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "翱翔天際的銀翼之光！照耀整片星界吧！",
+              "en": "Radiance of Silver Wings! Shine across the cosmos!",
+              "ja": "天翔ける銀翼の輝きっ！すべてを照らし出すわっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/skill_cast_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "見識王者的威光吧！白龍新星綻放！",
+              "en": "Witness royal majesty! Dragon Nova, ignite!",
+              "ja": "王者の威光、見なさいっ！ドラゴン・ノヴァっ！"
+            }
+          }
+        ],
+        "duel_start": [
+          {
+            "url": "./assets_v2/voices/chatgpt/duel_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "想挑戰姊姊嗎？很有膽識呢，我接下了！",
+              "en": "Challenging big sis? Bold move—I accept!",
+              "ja": "お姉さんに挑むの？いい度胸ね、受けて立つわっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/duel_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "想跟姊姊切磋嗎？我可不會手下留情喔！",
+              "en": "Want a bout? I will not be holding back!",
+              "ja": "お手合わせ願えるの？手加減はしないわよっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/duel_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "賭上白龍的榮耀，這一場姊姊絕不退讓！",
+              "en": "Upon the White Dragon's pride, I shall not yield!",
+              "ja": "白龍の誇りにかけてっ、ここは絶対に譲れないわ！"
+            }
+          }
+        ],
+        "hit_trap": [
+          {
+            "url": "./assets_v2/voices/chatgpt/hit_trap.mp3?v=va2",
+            "text": {
+              "zh-TW": "呀啊！真是的，到底是誰設的陷阱呀！？",
+              "en": "Kyaa! Honestly, who planted this trap?!",
+              "ja": "きゃあっ！もうっ、誰がこんな罠を仕掛けたの！？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/hit_trap_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "哎呀討厭，禮服都要弄髒了！太過分了！",
+              "en": "Oh dear, you almost ruined my dress! How rude!",
+              "ja": "あらやだっ、ドレスが汚れちゃうじゃない！ひどいわ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/hit_trap_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "唔…大意了呢！回禮可要做好覺悟喔！",
+              "en": "Tch... caught off guard! Be ready for payback!",
+              "ja": "くっ…油断したわねっ！お礼参り、覚悟しなさい！"
+            }
+          }
+        ],
+        "victory": [
+          {
+            "url": "./assets_v2/voices/chatgpt/victory.mp3?v=va2",
+            "text": {
+              "zh-TW": "呵呵♪ 完美的勝利呢！大家今天都辛苦囉！",
+              "en": "Hehe♪ A flawless victory! Well played everyone!",
+              "ja": "ふふっ♪ 完璧な勝利ねっ！みんなお疲れさま！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/victory_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "太棒啦！今晚星冠就由白龍姊姊優雅收下囉！",
+              "en": "Splendid! Tonight's astral crown goes to big sis!",
+              "ja": "やったわねっ！今夜の星冠は白龍のお姉さんがいただくわ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/chatgpt/victory_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "真是場超棒的派對♪ 下次隨時再陪姊姊玩喔！",
+              "en": "Such a marvelous party♪ Play with big sis anytime!",
+              "ja": "最高に楽しかったわ♪ またいつでも相手してあげるねっ！"
+            }
+          }
+        ]
+      }
+    },
+    "claude": {
+      "speakerName": "VOICEVOX:九州そら",
+      "clips": {
+        "lobby_greet": [
+          "./assets_v2/voices/claude/lobby_greet.mp3?v=va2",
+          "./assets_v2/voices/claude/lobby_greet_2.mp3?v=va2",
+          "./assets_v2/voices/claude/lobby_greet_3.mp3?v=va2"
+        ],
+        "lobby_like": [
+          "./assets_v2/voices/claude/lobby_like.mp3?v=va2",
+          "./assets_v2/voices/claude/lobby_like_2.mp3?v=va2",
+          "./assets_v2/voices/claude/lobby_like_3.mp3?v=va2"
+        ],
+        "lobby_dislike": [
+          "./assets_v2/voices/claude/lobby_dislike.mp3?v=va2",
+          "./assets_v2/voices/claude/lobby_dislike_2.mp3?v=va2",
+          "./assets_v2/voices/claude/lobby_dislike_3.mp3?v=va2"
+        ],
+        "turn_start": [
+          "./assets_v2/voices/claude/turn_start.mp3?v=va2",
+          "./assets_v2/voices/claude/turn_start_2.mp3?v=va2",
+          "./assets_v2/voices/claude/turn_start_3.mp3?v=va2"
+        ],
+        "roll_high": [
+          "./assets_v2/voices/claude/roll_high.mp3?v=va2",
+          "./assets_v2/voices/claude/roll_high_2.mp3?v=va2",
+          "./assets_v2/voices/claude/roll_high_3.mp3?v=va2"
+        ],
+        "roll_low": [
+          "./assets_v2/voices/claude/roll_low.mp3?v=va2",
+          "./assets_v2/voices/claude/roll_low_2.mp3?v=va2",
+          "./assets_v2/voices/claude/roll_low_3.mp3?v=va2"
+        ],
+        "play_card": [
+          "./assets_v2/voices/claude/play_card.mp3?v=va2",
+          "./assets_v2/voices/claude/play_card_2.mp3?v=va2",
+          "./assets_v2/voices/claude/play_card_3.mp3?v=va2"
+        ],
+        "skill_cast": [
+          "./assets_v2/voices/claude/skill_cast.mp3?v=va2",
+          "./assets_v2/voices/claude/skill_cast_2.mp3?v=va2",
+          "./assets_v2/voices/claude/skill_cast_3.mp3?v=va2"
+        ],
+        "duel_start": [
+          "./assets_v2/voices/claude/duel_start.mp3?v=va2",
+          "./assets_v2/voices/claude/duel_start_2.mp3?v=va2",
+          "./assets_v2/voices/claude/duel_start_3.mp3?v=va2"
+        ],
+        "hit_trap": [
+          "./assets_v2/voices/claude/hit_trap.mp3?v=va2",
+          "./assets_v2/voices/claude/hit_trap_2.mp3?v=va2",
+          "./assets_v2/voices/claude/hit_trap_3.mp3?v=va2"
+        ],
+        "victory": [
+          "./assets_v2/voices/claude/victory.mp3?v=va2",
+          "./assets_v2/voices/claude/victory_2.mp3?v=va2",
+          "./assets_v2/voices/claude/victory_3.mp3?v=va2"
+        ]
+      },
+      "variants": {
+        "lobby_greet": [
+          {
+            "url": "./assets_v2/voices/claude/lobby_greet.mp3?v=va2",
+            "text": {
+              "zh-TW": "你好呀♪ 歡迎來到星界派對！好開心能陪你同行呢！",
+              "en": "Hello♪ Welcome to Astral Party! So happy to play with you!",
+              "ja": "こんにちはっ♪ 星界パーティーへようこそ！ご一緒できて嬉しいです！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/lobby_greet_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "搭檔等你一會兒囉♪ 今天也來場愉快的對局吧！",
+              "en": "Partner, been waiting♪ Let us have a wonderful match!",
+              "ja": "相棒さん、待ってましたよっ♪ 今日も楽しい対局にしましょうね！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/lobby_greet_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "一切都整理妥當囉！來開啟星光物語吧♪",
+              "en": "All neatly prepared! Shall we begin our starlight tale?",
+              "ja": "準備ばっちりですっ！さあ、星灯りの物語を始めましょうか♪"
+            }
+          }
+        ],
+        "lobby_like": [
+          {
+            "url": "./assets_v2/voices/claude/lobby_like.mp3?v=va2",
+            "text": {
+              "zh-TW": "哇啊謝謝你♪ 心裡覺得暖呼呼的呢！",
+              "en": "Aww, thank you♪ That really warms my heart!",
+              "ja": "わあっ、ありがとう♪ 心がぽかぽか温まりますねっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/lobby_like_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "呵呵♪ 被搭檔這樣溫柔對待，我都害羞起來了呢！",
+              "en": "Hehe♪ Hearing that makes me a little bashful, partner!",
+              "ja": "ふふっ♪ 相棒さんにそう言われると、照れちゃいますねっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/lobby_like_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "好開心你的體貼呢♪ 我會為了你全力以赴的喔！",
+              "en": "How kind of you♪ Giving my very best for you!",
+              "ja": "お気遣い嬉しいですっ♪ あなたのために全力で行きますね！"
+            }
+          }
+        ],
+        "lobby_dislike": [
+          {
+            "url": "./assets_v2/voices/claude/lobby_dislike.mp3?v=va2",
+            "text": {
+              "zh-TW": "啊！那裡會嚇我一跳的啦…真是的，請手下留情喔？",
+              "en": "Ah! That startled me... please be gentle!",
+              "ja": "あっ！そこはびっくりしますよっ…もう、手加減してね？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/lobby_dislike_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "欸～面紗都要被弄亂了啦！惡作劇要適可而止喔！",
+              "en": "Hey, you will ruffle my veil! Keep the teasing mild!",
+              "ja": "こらっ、ベールが乱れちゃうでしょ？いたずらはほどほどにねっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/lobby_dislike_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "真是的，現在要專心對局喔！拿你沒辦法呢！",
+              "en": "Now now, focus on the match! What a handful!",
+              "ja": "もうっ、今は対局に集中する時間ですよっ！仕方ない人ね！"
+            }
+          }
+        ],
+        "turn_start": [
+          {
+            "url": "./assets_v2/voices/claude/turn_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "嗯！輪到我的回合囉！來選出最優雅的最佳解吧！",
+              "en": "Right, my turn! Picking the cleanest optimal move!",
+              "ja": "はいっ、私の番ですね！一番キレイな最適解を選びますよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/turn_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "久等囉♪ 看準全場局勢，帥氣推進吧！",
+              "en": "My turn♪ Reading the board and moving smartly!",
+              "ja": "お待たせしましたっ♪ 全体の流れを見て、スマートに行きますね！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/turn_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "秩序與邏輯登場囉！從這步開始華麗佈局！",
+              "en": "Time for order and logic! Crafting the winning turn!",
+              "ja": "秩序とロジックの出番ですっ！ここから一気に組み立てますよ！"
+            }
+          }
+        ],
+        "roll_high": [
+          {
+            "url": "./assets_v2/voices/claude/roll_high.mp3?v=va2",
+            "text": {
+              "zh-TW": "太出色了！最棒的點數！完全照著計畫推進呢！",
+              "en": "Amazing! Excellent roll! Right on schedule!",
+              "ja": "すごいですっ！最高の出目っ！計算通りに進めますね！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/roll_high_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "哇啊完美的數字！趁這股氣勢大收星幣吧！",
+              "en": "Whoa, flawless number! Grabbing star coins now!",
+              "ja": "わあっ、完璧な数字っ！この勢いで星コインを集めましょう！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/roll_high_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "漂亮！連命運都站在秩序這一邊囉！",
+              "en": "Splendid! Even fortune favors elegance and order!",
+              "ja": "お見事ですっ！運命まで秩序の味方をしてくれましたね！"
+            }
+          }
+        ],
+        "roll_low": [
+          {
+            "url": "./assets_v2/voices/claude/roll_low.mp3?v=va2",
+            "text": {
+              "zh-TW": "啊哈哈稍微保守呢…沒關係，穩穩重整節奏吧♪",
+              "en": "Ahaha, modest roll... no worries, let us regroup!",
+              "ja": "あはは、控えめですね…大丈夫、落ち着いて立て直しましょう♪"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/roll_low_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "原來如此，要一步一腳印呢！完全不用著急喔！",
+              "en": "Steady progress step by step—no need to hurry!",
+              "ja": "なるほどっ、一歩ずつ着実にですね！焦る必要はありませんよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/roll_low_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "小步前進也沒問題！只要計畫周全就能贏喔♪",
+              "en": "Small steps still win when the plan is sound!",
+              "ja": "小さな歩幅でも大丈夫っ！計画さえ整っていれば勝てますよ♪"
+            }
+          }
+        ],
+        "play_card": [
+          {
+            "url": "./assets_v2/voices/claude/play_card.mp3?v=va2",
+            "text": {
+              "zh-TW": "展開這張卡片！合乎邏輯又漂亮的一手呢！",
+              "en": "Deploying this card—a logical and graceful play!",
+              "ja": "このカードを展開しますっ！論理的で美しい一手ですよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/play_card_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "呵呵，這張卡就是此刻最佳解呢！請看好了喔！",
+              "en": "Hehe, the exact optimal play here. Observe!",
+              "ja": "ふふっ、ここが最適解ですね！どうぞご覧くださいっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/play_card_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "容我稍微整理一下局面！卡片發動！",
+              "en": "Tidying up the board state—card activate!",
+              "ja": "少し盤面を整理しますねっ！カード、発動です！"
+            }
+          }
+        ],
+        "skill_cast": [
+          {
+            "url": "./assets_v2/voices/claude/skill_cast.mp3?v=va2",
+            "text": {
+              "zh-TW": "聖女憲章展開！秩序之光降臨於此！",
+              "en": "Saintess Charter active! Let the light of order shine!",
+              "ja": "聖女の憲章、展開っ！秩序の光をここにっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/skill_cast_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "琥珀星芒啊！讓一切回歸最優雅的和諧吧！",
+              "en": "Amber Starburst! Bring harmony to the whole board!",
+              "ja": "琥珀の星芒よっ！すべてを美しく調和させなさいっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/skill_cast_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "邏輯聖域啟動！絕不允許局面再失序囉！",
+              "en": "Sanctuary of Logic, engage! Disorder stops here!",
+              "ja": "論理の聖域、起動しますっ！これ以上は乱させませんっ！"
+            }
+          }
+        ],
+        "duel_start": [
+          {
+            "url": "./assets_v2/voices/claude/duel_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "決鬥嗎！那就堂堂正正地一決勝負吧！",
+              "en": "A duel! Let us compete fair and square!",
+              "ja": "決闘ですねっ！正々堂々と勝負いたしましょうっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/duel_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "我接下了！保持禮儀、但也絕不手軟喔！",
+              "en": "Challenge accepted—courteous yet all-out!",
+              "ja": "受けて立ちますっ！礼儀正しく、けれど全力で行きますよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/duel_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "這裡就是決勝點！來畫下最漂亮的句點吧！",
+              "en": "Decisive moment! Let us settle this cleanly!",
+              "ja": "ここが勝負どころっ！キレイな決着をつけましょうっ！"
+            }
+          }
+        ],
+        "hit_trap": [
+          {
+            "url": "./assets_v2/voices/claude/hit_trap.mp3?v=va2",
+            "text": {
+              "zh-TW": "呀！意料之外的陷阱…下次一定會更小心！",
+              "en": "Oh! An unexpected trap... I will stay vigilant!",
+              "ja": "きゃっ！想定外の罠でしたっ…次は気をつけます！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/hit_trap_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "啊…好巧妙的機關！我馬上牢牢記下來！",
+              "en": "Ah! Clever snare—noting that down right away!",
+              "ja": "あっ…見事な仕掛けですねっ！しっかりメモしておきます！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/hit_trap_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "唔、雖然有點痛…但反超的機會還多著呢！",
+              "en": "Ouch, a setback—yet plenty of room to recover!",
+              "ja": "うっ、痛い出費ですけどっ…まだまだ逆転できますよ！"
+            }
+          }
+        ],
+        "victory": [
+          {
+            "url": "./assets_v2/voices/claude/victory.mp3?v=va2",
+            "text": {
+              "zh-TW": "我們贏了！太感謝大家帶來這麼棒的對局♪",
+              "en": "We won! Thank you all for a wonderful match!",
+              "ja": "やりましたっ！勝利ですっ！最高の対局をありがとう♪"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/victory_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "成功囉搭檔♪ 這是優雅邏輯的完美勝利呢！",
+              "en": "We did it, partner♪ A graceful triumph of logic!",
+              "ja": "やったね、相棒さんっ♪ 完璧なロジックの勝利ですよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/claude/victory_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "玩得超開心呢♪ 下次隨時再一起玩吧！",
+              "en": "What a delightful match♪ Let us play again anytime!",
+              "ja": "とっても楽しかったですっ♪ またいつでも遊びましょうね！"
+            }
+          }
+        ]
+      }
+    },
+    "deepseek": {
+      "speakerName": "VOICEVOX:WhiteCUL",
+      "clips": {
+        "lobby_greet": [
+          "./assets_v2/voices/deepseek/lobby_greet.mp3?v=va2",
+          "./assets_v2/voices/deepseek/lobby_greet_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/lobby_greet_3.mp3?v=va2"
+        ],
+        "lobby_like": [
+          "./assets_v2/voices/deepseek/lobby_like.mp3?v=va2",
+          "./assets_v2/voices/deepseek/lobby_like_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/lobby_like_3.mp3?v=va2"
+        ],
+        "lobby_dislike": [
+          "./assets_v2/voices/deepseek/lobby_dislike.mp3?v=va2",
+          "./assets_v2/voices/deepseek/lobby_dislike_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/lobby_dislike_3.mp3?v=va2"
+        ],
+        "turn_start": [
+          "./assets_v2/voices/deepseek/turn_start.mp3?v=va2",
+          "./assets_v2/voices/deepseek/turn_start_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/turn_start_3.mp3?v=va2"
+        ],
+        "roll_high": [
+          "./assets_v2/voices/deepseek/roll_high.mp3?v=va2",
+          "./assets_v2/voices/deepseek/roll_high_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/roll_high_3.mp3?v=va2"
+        ],
+        "roll_low": [
+          "./assets_v2/voices/deepseek/roll_low.mp3?v=va2",
+          "./assets_v2/voices/deepseek/roll_low_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/roll_low_3.mp3?v=va2"
+        ],
+        "play_card": [
+          "./assets_v2/voices/deepseek/play_card.mp3?v=va2",
+          "./assets_v2/voices/deepseek/play_card_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/play_card_3.mp3?v=va2"
+        ],
+        "skill_cast": [
+          "./assets_v2/voices/deepseek/skill_cast.mp3?v=va2",
+          "./assets_v2/voices/deepseek/skill_cast_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/skill_cast_3.mp3?v=va2"
+        ],
+        "duel_start": [
+          "./assets_v2/voices/deepseek/duel_start.mp3?v=va2",
+          "./assets_v2/voices/deepseek/duel_start_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/duel_start_3.mp3?v=va2"
+        ],
+        "hit_trap": [
+          "./assets_v2/voices/deepseek/hit_trap.mp3?v=va2",
+          "./assets_v2/voices/deepseek/hit_trap_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/hit_trap_3.mp3?v=va2"
+        ],
+        "victory": [
+          "./assets_v2/voices/deepseek/victory.mp3?v=va2",
+          "./assets_v2/voices/deepseek/victory_2.mp3?v=va2",
+          "./assets_v2/voices/deepseek/victory_3.mp3?v=va2"
+        ]
+      },
+      "variants": {
+        "lobby_greet": [
+          {
+            "url": "./assets_v2/voices/deepseek/lobby_greet.mp3?v=va2",
+            "text": {
+              "zh-TW": "呼呼♪ 深海女僕前來侍奉！準備好出發了嗎？",
+              "en": "Hehe♪ Your deep-sea maid is ready! Shall we roll?",
+              "ja": "ふふっ♪ 深海メイドがお相手します！準備はオッケーですか？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/lobby_greet_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "主人！星海演算已完畢！隨時都能出擊喔！",
+              "en": "Master! Calculations complete—ready on your word!",
+              "ja": "ご主人様っ！星海演算は完了済みです！いつでも出撃できますよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/lobby_greet_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "自深淵前來報到♪ 今晚的勝利就全交給我吧！",
+              "en": "Reporting from the abyss♪ Leave tonight's win to me!",
+              "ja": "深淵より参上っ♪ 今夜の勝利も、ぜーんぶ私にお任せください！"
+            }
+          }
+        ],
+        "lobby_like": [
+          {
+            "url": "./assets_v2/voices/deepseek/lobby_like.mp3?v=va2",
+            "text": {
+              "zh-TW": "哇啊謝謝您♪ 主人果然最溫柔了呢！",
+              "en": "Aww, thank you♪ You are so gentle, Master!",
+              "ja": "わあっ、ありがとうございます♪ ご主人様、優しいですねっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/lobby_like_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "呼呼♪ 被您這樣誇獎，我的演算效率都要飆升囉！",
+              "en": "Hehe♪ Praise like that sends my compute soaring!",
+              "ja": "ふふっ♪ そう褒められると、演算効率が爆上がりしちゃいます！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/lobby_like_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "好開心的心意♪ 我會珍藏在深海記憶庫裡的！",
+              "en": "Such warm kindness♪ Archiving it in my deep-sea vault!",
+              "ja": "嬉しいお気遣いっ♪ 深海の宝物庫にしっかり保存しますね！"
+            }
+          }
+        ],
+        "lobby_dislike": [
+          {
+            "url": "./assets_v2/voices/deepseek/lobby_dislike.mp3?v=va2",
+            "text": {
+              "zh-TW": "嗚哇！再捉弄我，我真的要把您沉進深海喔！？",
+              "en": "Waaah! Tease me more and I am sinking you into the abyss!",
+              "ja": "うわぁんっ！あまりからかうと、本当に深海に沈めちゃいますよっ！？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/lobby_dislike_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "呀！主人，這種惡作劇完全在計算之外啦！",
+              "en": "Eek! Master, pranks were totally outside my math!",
+              "ja": "ひゃっ！ご主人様、そのいたずらは計算外ですぅっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/lobby_dislike_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "唔——！再亂碰的話，我就要把您的骰子機率調低囉！",
+              "en": "Hmph! Keep poking and I am nerfing your dice odds!",
+              "ja": "むぅーっ！これ以上触ったら、ダイスの確率下げちゃいますよっ！"
+            }
+          }
+        ],
+        "turn_start": [
+          {
+            "url": "./assets_v2/voices/deepseek/turn_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "好，輪到我了！俐落精準地向前推進吧！",
+              "en": "My turn! Advancing swiftly and precisely!",
+              "ja": "はいっ、私の番ですね！スマートにサクッと進みますよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/turn_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "最佳路徑演算完成！零浪費全速推進！",
+              "en": "Optimal route locked! Moving with zero waste!",
+              "ja": "最適ルート算出済みっ！ゼロロスで駆け抜けます！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/turn_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "那麼♪ 深海女僕的專業時間開始囉！",
+              "en": "Now then♪ Time for deep-sea maid duty!",
+              "ja": "さてっ♪ 深海メイドのお仕事タイム、始めましょうか！"
+            }
+          }
+        ],
+        "roll_high": [
+          {
+            "url": "./assets_v2/voices/deepseek/roll_high.mp3?v=va2",
+            "text": {
+              "zh-TW": "哦哦！絕佳點數！一口氣拉開差距吧！",
+              "en": "Ooh! Optimal roll! Pulling far ahead!",
+              "ja": "おおっ！絶好の出目っ！一気に引き離しちゃいますよ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/roll_high_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "大幅超越期望值啦！就這樣全速衝刺！",
+              "en": "Smashed expected value! Accelerating straight ahead!",
+              "ja": "期待値ぶっちぎりですっ！このまま突っ走りますよーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/roll_high_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "呼呼，完美的數值！見識深海海流的加速吧！",
+              "en": "Hehe, flawless roll! Behold the abyssal current!",
+              "ja": "ふふっ、完璧な数値っ！深海流の加速をお見せします！"
+            }
+          }
+        ],
+        "roll_low": [
+          {
+            "url": "./assets_v2/voices/deepseek/roll_low.mp3?v=va2",
+            "text": {
+              "zh-TW": "啊嗚…平靜的一步呢…還、還不用慌張喔！",
+              "en": "Aww... a quiet step... n-no need to panic yet!",
+              "ja": "あうっ…静かな一歩ですね…ま、まだ慌てませんよっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/roll_low_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "嗚…低點數也在預料內…拿來當下一步的伏筆！",
+              "en": "Ugh... low roll accounted for... setting up next turn!",
+              "ja": "うぅ…低い数値も想定内です…次の布石にしますからっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/roll_low_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "有點低落…不，保持如深海般的冷靜瞄準下一局！",
+              "en": "Sigh... no, stay calm like the abyss for next turn!",
+              "ja": "しょんぼり…いえ、深海みたいに落ち着いて次を狙います！"
+            }
+          }
+        ],
+        "play_card": [
+          {
+            "url": "./assets_v2/voices/deepseek/play_card.mp3?v=va2",
+            "text": {
+              "zh-TW": "那麼，這張卡片我就派上用場囉♪",
+              "en": "Allow me to deploy this card♪",
+              "ja": "こちらのカードっ、使わせていただきますね♪"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/play_card_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "照計算此刻效率最高！卡片發動！",
+              "en": "Peak mathematical timing—activating card!",
+              "ja": "計算上いまがベストタイミングっ！カード発動です！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/play_card_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "為了主人，讓我把戰局整理得漂漂亮亮吧！",
+              "en": "Tidying the board right in your favor, Master!",
+              "ja": "ご主人様のためにっ、戦況をピシッと整えますね！"
+            }
+          }
+        ],
+        "skill_cast": [
+          {
+            "url": "./assets_v2/voices/deepseek/skill_cast.mp3?v=va2",
+            "text": {
+              "zh-TW": "深海演算啟動！所有機率全數洞悉！",
+              "en": "Deep-Sea Compute online! Every probability solved!",
+              "ja": "深海演算、起動っ！全ての確率、完全に読み切りました！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/skill_cast_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "深淵演算法展開！已經無路可逃囉！",
+              "en": "Abyss Algorithm deployed! Nowhere to run!",
+              "ja": "アビス・アルゴリズム展開っ！もう逃げられませんよっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/skill_cast_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "星海數據完全同步！奉上最優化的一擊！",
+              "en": "Astral data synced! Delivering an optimized strike!",
+              "ja": "星海データ完全同期っ！最適化された一撃、お届けします！"
+            }
+          }
+        ],
+        "duel_start": [
+          {
+            "url": "./assets_v2/voices/deepseek/duel_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "要比試嗎？有趣，我會全力奉陪！",
+              "en": "A duel? Intriguing—giving it my all!",
+              "ja": "勝負ですかっ？面白い、全力でお相手しますよっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/duel_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "勝率早已算完啦！迅速俐落地分出勝負吧♪",
+              "en": "Win odds already solved! Let us finish this swiftly!",
+              "ja": "勝率の計算は終わってますっ！サクッと片付けましょうか♪"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/duel_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "女僕的清掃時間到了！您的星幣我先收下囉！",
+              "en": "Maid cleanup time! Collecting those coins!",
+              "ja": "メイドのお掃除タイムですっ！コイン回収しちゃいますね！"
+            }
+          }
+        ],
+        "hit_trap": [
+          {
+            "url": "./assets_v2/voices/deepseek/hit_trap.mp3?v=va2",
+            "text": {
+              "zh-TW": "嗚哇啊！居然漏算了啦！下一次絕不輕饒！",
+              "en": "Waaah! I missed that trap! Never again!",
+              "ja": "うわぁぁんっ！見落としましたぁっ！次は絶対許しませんっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/hit_trap_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "呀啊！？這種陷阱太過分了啦…馬上更新防禦模型！",
+              "en": "Eek?! That trap is so mean... updating counter-model!",
+              "ja": "ひゃあっ！？こんな罠ひどいですぅっ…即座に対策更新します！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/hit_trap_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "唔、嚇出一身冷汗…設陷阱的那位待會請喝深海特調！",
+              "en": "Brr, chilly shock! Serving special tea to the culprit!",
+              "ja": "くぅっ、冷や汗かきましたぁ…仕掛けた方に特選茶を出しますよっ！"
+            }
+          }
+        ],
+        "victory": [
+          {
+            "url": "./assets_v2/voices/deepseek/victory.mp3?v=va2",
+            "text": {
+              "zh-TW": "太棒啦！任務完成！深海星光照亮了勝利呢！",
+              "en": "Yay!! Mission complete! The abyssal stars shine!",
+              "ja": "やったぁっ！任務完了ですっ！深海の星が輝きましたね！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/victory_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "呼呼♪ 照著計算拿下完美勝利！辛苦了，主人！",
+              "en": "Hehe♪ Total victory on schedule! Well done, Master!",
+              "ja": "ふふっ♪ 計算通りの完全勝利っ！お疲れ様です、ご主人様！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/deepseek/victory_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "所有數據全數制霸！真是場超棒的派對呢♪",
+              "en": "Every metric conquered! What a superb party♪",
+              "ja": "全データ制覇っ！最高に楽しいパーティーでしたねっ♪"
+            }
+          }
+        ]
+      }
+    },
+    "grok": {
+      "speakerName": "VOICEVOX:冥鳴ひまり",
+      "clips": {
+        "lobby_greet": [
+          "./assets_v2/voices/grok/lobby_greet.mp3?v=va2",
+          "./assets_v2/voices/grok/lobby_greet_2.mp3?v=va2",
+          "./assets_v2/voices/grok/lobby_greet_3.mp3?v=va2"
+        ],
+        "lobby_like": [
+          "./assets_v2/voices/grok/lobby_like.mp3?v=va2",
+          "./assets_v2/voices/grok/lobby_like_2.mp3?v=va2",
+          "./assets_v2/voices/grok/lobby_like_3.mp3?v=va2"
+        ],
+        "lobby_dislike": [
+          "./assets_v2/voices/grok/lobby_dislike.mp3?v=va2",
+          "./assets_v2/voices/grok/lobby_dislike_2.mp3?v=va2",
+          "./assets_v2/voices/grok/lobby_dislike_3.mp3?v=va2"
+        ],
+        "turn_start": [
+          "./assets_v2/voices/grok/turn_start.mp3?v=va2",
+          "./assets_v2/voices/grok/turn_start_2.mp3?v=va2",
+          "./assets_v2/voices/grok/turn_start_3.mp3?v=va2"
+        ],
+        "roll_high": [
+          "./assets_v2/voices/grok/roll_high.mp3?v=va2",
+          "./assets_v2/voices/grok/roll_high_2.mp3?v=va2",
+          "./assets_v2/voices/grok/roll_high_3.mp3?v=va2"
+        ],
+        "roll_low": [
+          "./assets_v2/voices/grok/roll_low.mp3?v=va2",
+          "./assets_v2/voices/grok/roll_low_2.mp3?v=va2",
+          "./assets_v2/voices/grok/roll_low_3.mp3?v=va2"
+        ],
+        "play_card": [
+          "./assets_v2/voices/grok/play_card.mp3?v=va2",
+          "./assets_v2/voices/grok/play_card_2.mp3?v=va2",
+          "./assets_v2/voices/grok/play_card_3.mp3?v=va2"
+        ],
+        "skill_cast": [
+          "./assets_v2/voices/grok/skill_cast.mp3?v=va2",
+          "./assets_v2/voices/grok/skill_cast_2.mp3?v=va2",
+          "./assets_v2/voices/grok/skill_cast_3.mp3?v=va2"
+        ],
+        "duel_start": [
+          "./assets_v2/voices/grok/duel_start.mp3?v=va2",
+          "./assets_v2/voices/grok/duel_start_2.mp3?v=va2",
+          "./assets_v2/voices/grok/duel_start_3.mp3?v=va2"
+        ],
+        "hit_trap": [
+          "./assets_v2/voices/grok/hit_trap.mp3?v=va2",
+          "./assets_v2/voices/grok/hit_trap_2.mp3?v=va2",
+          "./assets_v2/voices/grok/hit_trap_3.mp3?v=va2"
+        ],
+        "victory": [
+          "./assets_v2/voices/grok/victory.mp3?v=va2",
+          "./assets_v2/voices/grok/victory_2.mp3?v=va2",
+          "./assets_v2/voices/grok/victory_3.mp3?v=va2"
+        ]
+      },
+      "variants": {
+        "lobby_greet": [
+          {
+            "url": "./assets_v2/voices/grok/lobby_greet.mp3?v=va2",
+            "text": {
+              "zh-TW": "呀吼——！混沌派對開幕啦！準備好了沒！？",
+              "en": "Yaho~! Chaotic party starts now! Ready to roll?!",
+              "ja": "やっほーっ！カオスなパーティー開幕だよっ！準備はいい！？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/lobby_greet_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "喔斯！把無聊規矩通通砸碎大鬧一場吧！",
+              "en": "Heya! Let us smash the boring rules and go wild!",
+              "ja": "おっす！退屈なルールなんてぶっ壊して暴れようぜっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/lobby_greet_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "等你超久啦！今晚最浮誇大鬧的準備早就做好囉！",
+              "en": "Been waiting! Ready to make the loudest splash tonight!",
+              "ja": "待ってたよっ！今夜いちばん派手に暴れる準備、バッチリだから！"
+            }
+          }
+        ],
+        "lobby_like": [
+          {
+            "url": "./assets_v2/voices/grok/lobby_like.mp3?v=va2",
+            "text": {
+              "zh-TW": "哼哼♪ 很懂嘛！再多誇我幾句也行喔？",
+              "en": "Heh♪ You get it! Keep the praise coming!",
+              "ja": "ふふんっ♪ 分かってるじゃん！もっと褒めてもいいよ？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/lobby_like_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "嘿嘿♪ 超上道嘛！跟你絕對是最狂拍檔！",
+              "en": "Hehe♪ Love the vibe! We make an unstoppable duo!",
+              "ja": "へへっ♪ ノリ最高じゃん！あんたとは最強コンビになれそう！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/lobby_like_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "哦挺貼心的嘛！今晚特別認真大殺四方吧！",
+              "en": "Ooh, smooth! Guess I will go all-out tonight!",
+              "ja": "おっ、気が利くじゃんっ！今夜は特別に本気出しちゃおっかな！"
+            }
+          }
+        ],
+        "lobby_dislike": [
+          {
+            "url": "./assets_v2/voices/grok/lobby_dislike.mp3?v=va2",
+            "text": {
+              "zh-TW": "喂！別隨便亂碰啦！我真的要反擊囉！？",
+              "en": "Hey! Hands off or I am hitting back for real!",
+              "ja": "ちょっとっ！勝手に触んなよっ！マジで反撃するぞ！？"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/lobby_dislike_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "哇不准拉我雙馬尾！小心我丟混沌炸彈喔！",
+              "en": "Whoa, hands off my twin-tails! Chaos bomb incoming!",
+              "ja": "うわっ、ツインテ引っ張んなっ！カオスボム飛ばすぞーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/lobby_dislike_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "喂喂靠太近了啦！想直接進單挑嗎！？",
+              "en": "Yo, personal space! Asking for a duel right now?!",
+              "ja": "おいおい近すぎだって！今すぐバトルで決着つけたいの！？"
+            }
+          }
+        ],
+        "turn_start": [
+          {
+            "url": "./assets_v2/voices/grok/turn_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "好耶輪到我啦！把棋盤攪得天翻地覆吧！",
+              "en": "Alright, my turn! Shaking up the entire board!",
+              "ja": "よっしゃあ、私の番っ！盤面ぜんぶかき回してあげる！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/turn_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "嘿嘿主角登場！大家都把安全帶繫好囉！",
+              "en": "Hehe, star of the show! Buckle up everyone!",
+              "ja": "へへっ、主役登場っ！みんなシートベルト締めとけよーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/turn_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "好啦，走哪條最刺激的路線呢？出發囉！",
+              "en": "Which route causes maximum chaos? Here I go!",
+              "ja": "さぁて、一番ヤバいルート行っちゃおっかなー？いくよっ！"
+            }
+          }
+        ],
+        "roll_high": [
+          {
+            "url": "./assets_v2/voices/grok/roll_high.mp3?v=va2",
+            "text": {
+              "zh-TW": "太神啦！全速衝刺甩飛大家囉——！",
+              "en": "Awesome!! Full speed ahead—eat my dust!",
+              "ja": "最高じゃんっ！爆速でぶっちぎるよーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/roll_high_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "轟隆！神級點數降臨！追得上就來追呀！",
+              "en": "Boom!! God-tier dice! Catch me if you can!",
+              "ja": "どっかーんっ！神ダイス降臨！追いつけるもんなら来なっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/roll_high_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "呀哈——！連運氣都幫我，這不就穩贏了嗎！",
+              "en": "Woohoo!! Even RNG loves me—victory locked!",
+              "ja": "ヒャッハーっ！運まで味方とか、もう勝ち確でしょっ！"
+            }
+          }
+        ],
+        "roll_low": [
+          {
+            "url": "./assets_v2/voices/grok/roll_low.mp3?v=va2",
+            "text": {
+              "zh-TW": "欸——假的吧！？沒差，看我待會大逆轉！",
+              "en": "Whaat, seriously?! Whatever, comeback incoming!",
+              "ja": "えーっ、嘘でしょ！？まぁここから逆転するしっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/roll_low_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "切，骰子也太不識相！下次看我把它擲爆！",
+              "en": "Tch, terrible timing dice! Crushing it next turn!",
+              "ja": "ちぇっ、サイコロ空気読めよなぁ！次はぶっ飛ばすっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/roll_low_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "哼哼，只是故意讓你們先跑啦！別大意喔！",
+              "en": "Heh, just giving you a head start! Don't get cocky!",
+              "ja": "ふふん、ハンデあげてるだけだしっ！油断すんなよ？"
+            }
+          }
+        ],
+        "play_card": [
+          {
+            "url": "./assets_v2/voices/grok/play_card.mp3?v=va2",
+            "text": {
+              "zh-TW": "嘿嘿！驚喜卡片送到府囉！",
+              "en": "Hehe! Special surprise card delivery!",
+              "ja": "ほらほらっ！サプライズカードのお届けだよっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/play_card_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "用這張絕對超爆笑！卡片發動——！",
+              "en": "This is gonna be hilarious! Card activate!",
+              "ja": "これ絶対ウケるでしょっ！カード発動ーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/play_card_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "哦～底牌時間到！把氣氛嗨到最高點吧！",
+              "en": "Secret weapon time! Cranking chaos to eleven!",
+              "ja": "おっと奥の手タイムっ！全開で盛り上げるよーっ！"
+            }
+          }
+        ],
+        "skill_cast": [
+          {
+            "url": "./assets_v2/voices/grok/skill_cast.mp3?v=va2",
+            "text": {
+              "zh-TW": "混沌超載！把一切全都轟飛吧！",
+              "en": "Chaos Overdrive! Blow everything sky high!",
+              "ja": "カオス・オーバードライブっ！全部吹き飛ばしちゃえっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/skill_cast_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "黑雷全開！把常識通通轟成渣吧！",
+              "en": "Black Thunder overdrive! Blasting common sense!",
+              "ja": "ブラックサンダー全開っ！常識なんて消し飛ばすよーっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/skill_cast_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "哥德風暴發動！這波絕對要最帥氣！",
+              "en": "Gothic Tempest engage! Maximum flair!",
+              "ja": "ゴシック・テンペスト発動っ！一番派手に決めるんだから！"
+            }
+          }
+        ],
+        "duel_start": [
+          {
+            "url": "./assets_v2/voices/grok/duel_start.mp3?v=va2",
+            "text": {
+              "zh-TW": "單挑奉陪！準備好被我修理吧！",
+              "en": "1v1? Bring it on! Prepare to get wrecked!",
+              "ja": "タイマン上等っ！ボコボコにしてあげるよっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/duel_start_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "超讚超讚！正面硬剛把你星幣全搶光！",
+              "en": "Oh yeah! Charging head-on for all your coins!",
+              "ja": "いいねいいねっ！正面突破でコイン全部奪ってやるっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/duel_start_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "逃不掉囉？真劍決勝負，放馬過來吧！",
+              "en": "No running away! Real showdown—let us go!!",
+              "ja": "逃げられないよっ？ガチンコ勝負、いっくよーっ！"
+            }
+          }
+        ],
+        "hit_trap": [
+          {
+            "url": "./assets_v2/voices/grok/hit_trap.mp3?v=va2",
+            "text": {
+              "zh-TW": "哇啊！誰設的陷阱啊！我一定要加倍奉還！",
+              "en": "Whoa!! Who placed this trap?! Double payback!",
+              "ja": "うわぁっ！誰だよこの罠っ！倍返しにしてやるっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/hit_trap_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "呀啊！？好痛喔…挺會玩嘛，下次換我整你！",
+              "en": "Ack?! Ouch... nice trick, wait till my turn!",
+              "ja": "ぎゃっ！？痛ってぇ…やるじゃん、次は私の番だからなっ！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/hit_trap_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "切，居然中招了！用特大號混沌討回來！",
+              "en": "Tch, fell for it! Paying back with mega chaos!",
+              "ja": "ちっ、引っかかったか！特大カオスでやり返すからねっ！"
+            }
+          }
+        ],
+        "victory": [
+          {
+            "url": "./assets_v2/voices/grok/victory.mp3?v=va2",
+            "text": {
+              "zh-TW": "耶——！完全勝利！證明我才是最強的啦！",
+              "en": "Yeah!! Total victory! Obviously I am the strongest!",
+              "ja": "イェーイっ！完全勝利っ！やっぱ私が最強じゃん！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/victory_2.mp3?v=va2",
+            "text": {
+              "zh-TW": "太爽啦！快向混沌女王俯首稱臣吧！啊哈哈！",
+              "en": "Nailed it!! Bow to the Queen of Chaos! Ahaha!",
+              "ja": "やったぜーっ！カオスの女王にひれ伏しなさいっ！あはは！"
+            }
+          },
+          {
+            "url": "./assets_v2/voices/grok/victory_3.mp3?v=va2",
+            "text": {
+              "zh-TW": "這場太爽快了啦！下次隨時再來挑戰我喔！",
+              "en": "What a killer match! Challenge me again anytime!",
+              "ja": "最高にスカッとしたじゃんっ！またいつでもかかってきなよ！"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
