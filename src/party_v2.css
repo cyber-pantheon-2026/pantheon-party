@@ -168,6 +168,11 @@
   height: 100dvh;
 }
 
+.lobby-bg-video {
+  pointer-events: none;
+  opacity: 0.64;
+}
+
 .lobby-split-shell {
   position: relative;
   z-index: 2;

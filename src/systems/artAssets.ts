@@ -145,8 +145,14 @@ export function getHeroEmoteUrl(charId: CharacterId, emote: HeroEmote): string {
 
 export type LobbyVideoMood = 'idle' | 'click_like' | 'click_dislike';
 
+const LOBBY_VIDEO_CACHE_VER = 'party2';
+
 export function getLobbyVideoUrl(charId: CharacterId, mood: LobbyVideoMood): string {
-  return `./assets_v2/lobby_videos/${charId}_${mood}.webm`;
+  return `./assets_v2/lobby_videos/${charId}_${mood}.webm?v=${LOBBY_VIDEO_CACHE_VER}`;
+}
+
+export function getLobbyBgVideoUrl(): string {
+  return `./assets_v2/lobby_videos/party_lobby_bg_live.mp4?v=${LOBBY_VIDEO_CACHE_VER}`;
 }
 
 export function getBossStandeeUrl(): string {
@@ -183,7 +189,7 @@ export function getCardArtUrl(slot: CardArtSlot): string {
 }
 
 export function getLobbyBgUrl(): string {
-  return './assets/party_lobby_bg.webp';
+  return `./assets_v2/lobby_videos/party_lobby_bg_poster.jpg?v=${LOBBY_VIDEO_CACHE_VER}`;
 }
 
 export function getEventHostUrl(hostKey: EventHostKey): string {

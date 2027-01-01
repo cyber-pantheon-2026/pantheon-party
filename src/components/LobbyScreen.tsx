@@ -10,6 +10,7 @@ import {
   getAvatarUrl,
   getHudPortraitUrl,
   getLobbyBgUrl,
+  getLobbyBgVideoUrl,
   getLobbyVideoUrl,
   type LobbyVideoMood,
 } from '../systems/artAssets';
@@ -151,6 +152,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const [displayedChar, setDisplayedChar] = useState<CharacterId>(selectedCharacter);
   const [activeReaction, setActiveReaction] = useState<'none' | 'click_like' | 'click_dislike'>('none');
   const [videoFailed, setVideoFailed] = useState<Partial<Record<CharacterId, boolean>>>({});
+  const [bgVideoFailed, setBgVideoFailed] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
   const [speechBubble, setSpeechBubble] = useState<{
     seq: number;
     charId: CharacterId;
@@ -359,12 +365,28 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
       data-testid="lobby-screen"
       data-v2-rev={v2ArtRevision}
     >
-      <img
-        className="lobby-bg-img"
-        src={getLobbyBgUrl()}
-        alt=""
-        draggable={false}
-      />
+      {!bgVideoFailed ? (
+        <video
+          className="lobby-bg-img lobby-bg-video"
+          src={getLobbyBgVideoUrl()}
+          poster={getLobbyBgUrl()}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+          data-testid="lobby-bg-video"
+          onError={() => setBgVideoFailed(true)}
+        />
+      ) : (
+        <img
+          className="lobby-bg-img"
+          src={getLobbyBgUrl()}
+          alt=""
+          draggable={false}
+        />
+      )}
       <div className="lobby-bg-vignette minimal" />
 
       <div className="lobby-split-shell">
