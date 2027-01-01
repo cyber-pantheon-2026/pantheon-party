@@ -157,6 +157,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
+  const [showMobileHeroModal, setShowMobileHeroModal] = useState(false);
   const [speechBubble, setSpeechBubble] = useState<{
     seq: number;
     charId: CharacterId;
@@ -725,9 +726,58 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 <span className="lobby-hero-bubble-text">{speechBubble.text}</span>
               </div>
             )}
+
+            {/* MOBILE-ONLY Compact Floating Left & Right Side Rails (hidden on Desktop >900px) */}
+            <div className="mobile-side-rail left" aria-label="Character Controls">
+              <button
+                type="button"
+                className="mobile-rail-pill"
+                onClick={() => {
+                  partyAudio.unlock();
+                  partyAudio.playSfx('click');
+                  setShowMobileHeroModal(true);
+                }}
+                data-testid="mobile-hero-picker-btn"
+              >
+                <span className="mobile-rail-icon">👥</span>
+                <span className="mobile-rail-label">{t.mobileHeroBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                className="mobile-rail-pill gold"
+                onClick={onOpenSkinShop}
+                data-testid="mobile-skin-shop-btn"
+              >
+                <span className="mobile-rail-icon">✨</span>
+                <span className="mobile-rail-label">{t.mobileSkinBtn}</span>
+              </button>
+            </div>
+
+            <div className="mobile-side-rail right" aria-label="Match Controls">
+              <button
+                type="button"
+                className="mobile-rail-pill"
+                onClick={onOpenAiOpponents}
+                data-testid="mobile-ai-opponents-btn"
+              >
+                <span className="mobile-rail-icon">🤖</span>
+                <span className="mobile-rail-label">{t.mobileRivalsBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                className="mobile-rail-pill"
+                onClick={onOpenMatchSettings}
+                data-testid="mobile-match-settings-btn"
+              >
+                <span className="mobile-rail-icon">⚙️</span>
+                <span className="mobile-rail-label">{t.mobileRulesBtn}</span>
+              </button>
+            </div>
           </section>
 
-          {/* RIGHT PANEL: Mode CTAs + Board/Match Settings + AI Opponents */}
+          {/* RIGHT PANEL: Mode CTAs + Board/Match Settings + AI Opponents (Desktop >900px) */}
           <aside className="temple-panel lobby-side-panel lobby-side-right">
             <div className="temple-corner tl" />
             <div className="temple-corner tr" />
@@ -806,7 +856,121 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </div>
           </aside>
         </main>
+
+        {/* MOBILE-ONLY Pinned Bottom 50% / 50% Primary CTA Row (Title ONLY — ZERO subtitle text!) */}
+        <footer className="mobile-bottom-ctas" data-testid="mobile-bottom-ctas">
+          <button
+            type="button"
+            className="pp-btn pp-btn-gold mobile-cta-btn"
+            onClick={onStartSolo}
+            data-testid="mobile-solo-start-btn"
+          >
+            🎲 {t.mobileSoloBtn}
+          </button>
+
+          <button
+            type="button"
+            className="pp-btn pp-btn-cyan mobile-cta-btn"
+            onClick={onOpenMultiplayer}
+            data-testid="mobile-multiplayer-btn"
+          >
+            🌐 {t.mobileMultiBtn}
+          </button>
+        </footer>
       </div>
+
+      {/* MOBILE HERO SELECT & SKILL MODAL */}
+      {showMobileHeroModal && (
+        <div
+          className="modal-backdrop temple-backdrop mobile-hero-modal-backdrop"
+          onClick={() => setShowMobileHeroModal(false)}
+          data-testid="mobile-hero-modal"
+        >
+          <div
+            className="modal-card temple-panel mobile-hero-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="temple-corner tl" />
+            <div className="temple-corner tr" />
+            <div className="temple-corner bl" />
+            <div className="temple-corner br" />
+
+            <div className="modal-header">
+              <h2 className="modal-title">✦ {t.selectCharacter}</h2>
+              <button
+                type="button"
+                className="pp-btn pp-btn-glass"
+                style={{ padding: '6px 12px' }}
+                onClick={() => setShowMobileHeroModal(false)}
+                data-testid="mobile-hero-modal-close"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mobile-hero-modal-grid">
+              {CHARACTER_LIST.map((ch) => {
+                const isSel = ch.id === selectedCharacter;
+                const skin = getSkinDef(ch.id, getEquippedSkin(save, ch.id));
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    className={`kv-roster-pill ${isSel ? 'selected' : ''}`}
+                    onClick={() => onSelectCharacter(ch.id)}
+                    data-testid={`mobile-modal-char-${ch.id}`}
+                    style={isSel ? { borderColor: skin.auraColor } : undefined}
+                  >
+                    <img
+                      src={getAvatarUrl(ch.id)}
+                      alt={pickText(ch.name, locale)}
+                      style={{ filter: skin.cssFilter }}
+                      draggable={false}
+                    />
+                    <span>{pickText(ch.name, locale)}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="lobby-hero-card">
+              <div className="lobby-hero-card-top">
+                <strong style={{ color: activeSkin.auraColor }}>
+                  {pickText(activeDef.name, locale)}
+                </strong>
+                <span className="kv-char-title">
+                  {pickText(activeDef.title, locale)}
+                </span>
+              </div>
+
+              <div className="lobby-hero-stats-row">
+                <span>❤️ {activeDef.maxHp}</span>
+                <span>⚔️ {activeDef.atk >= 0 ? `+${activeDef.atk}` : activeDef.atk}</span>
+                <span>🛡️ {activeDef.def >= 0 ? `+${activeDef.def}` : activeDef.def}</span>
+                <span>💨 {activeDef.eva >= 0 ? `+${activeDef.eva}` : activeDef.eva}</span>
+              </div>
+
+              <div className="lobby-hero-skill-box">
+                <div className="kv-skill-pill">
+                  ⚡ {pickText(activeDef.activeSkillName, locale)}
+                </div>
+                <p className="lobby-hero-skill-desc">
+                  {pickText(activeDef.activeSkillDesc, locale)}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="pp-btn pp-btn-gold"
+              style={{ width: '100%', padding: '11px 16px' }}
+              onClick={() => setShowMobileHeroModal(false)}
+            >
+              ✓ {t.closeBtn}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

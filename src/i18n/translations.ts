@@ -265,6 +265,12 @@ export interface UiStrings {
   voiceOn: string;
   voiceOff: string;
   voiceLabel: string;
+  mobileHeroBtn: string;
+  mobileSkinBtn: string;
+  mobileRivalsBtn: string;
+  mobileRulesBtn: string;
+  mobileSoloBtn: string;
+  mobileMultiBtn: string;
   settingsTitle: string;
   closeBtn: string;
   confirmExitTitle: string;
@@ -560,6 +566,12 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     voiceOn: '角色語音 開',
     voiceOff: '角色語音 關',
     voiceLabel: '角色語音',
+    mobileHeroBtn: '角色',
+    mobileSkinBtn: '造型',
+    mobileRivalsBtn: '對手',
+    mobileRulesBtn: '規則',
+    mobileSoloBtn: '單人開局',
+    mobileMultiBtn: '多人連線',
     settingsTitle: '遊戲設定',
     closeBtn: '關閉',
     confirmExitTitle: '確定返回大廳？',
@@ -867,6 +879,12 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     voiceOn: 'Voice On',
     voiceOff: 'Voice Off',
     voiceLabel: 'Character Voice',
+    mobileHeroBtn: 'Hero',
+    mobileSkinBtn: 'Skins',
+    mobileRivalsBtn: 'Rivals',
+    mobileRulesBtn: 'Rules',
+    mobileSoloBtn: 'Solo Play',
+    mobileMultiBtn: 'Multiplayer',
     settingsTitle: 'Game Settings',
     closeBtn: 'Close',
     confirmExitTitle: 'Return to Lobby?',
@@ -1174,6 +1192,12 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     voiceOn: 'ボイス ON',
     voiceOff: 'ボイス OFF',
     voiceLabel: 'キャラボイス',
+    mobileHeroBtn: 'キャラ',
+    mobileSkinBtn: '衣装',
+    mobileRivalsBtn: '対戦相手',
+    mobileRulesBtn: 'ルール',
+    mobileSoloBtn: 'ソロ開局',
+    mobileMultiBtn: 'マルチ対戦',
     settingsTitle: 'ゲーム設定',
     closeBtn: '閉じる',
     confirmExitTitle: 'ロビーに戻りますか？',
